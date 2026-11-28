@@ -27,11 +27,14 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     sdl_ensure(sdl.Init({.VIDEO}), "SDL_Init") or_return
 
-    frontend.window = sdl.CreateWindow("medit", 800, 600, {.HIDDEN})
+    frontend.window = sdl.CreateWindow("medit", 800, 600,
+        {.HIDDEN, .BORDERLESS, .RESIZABLE})
     sdl_ensure(frontend.window != nil, "SDL_CreateWIndow") or_return
 
     frontend.renderer = sdl.CreateRenderer(frontend.window, nil)
     sdl_ensure(frontend.renderer != nil, "SDL_CreateRenderer") or_return
+
+    titlebar_init(frontend.window)
 
     return true
 }
