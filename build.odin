@@ -34,6 +34,7 @@ BASE_ARGS :: []string {
     "-debug",
     "-show-timings",
     "-collection:medit=src",
+    "-collection:ext=vendor/odin",
     "-out:medit",
 }
 
