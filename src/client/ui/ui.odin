@@ -1,6 +1,96 @@
 package ui
 
+import "base:intrinsics"
 import "ext:clay"
+
+Point :: distinct [2]int
+PointF :: distinct [2]f32
+
+Rect :: struct {pos, size: Point}
+RectF :: struct {pos, size: PointF}
+
+Color :: distinct [4]u8
+
+point :: #force_inline proc "contextless" (x, y: int) -> Point {
+    return {x, y}
+}
+
+pointf :: #force_inline proc "contextless" (x, y: f32) -> PointF {
+    return {x, y}
+}
+
+rect :: #force_inline proc "contextless" (x, y, w, h: int) -> Rect {
+    return {{x, y}, {w, h}}
+}
+
+rectf :: #force_inline proc "contextless" (x, y, w, h: f32) -> RectF {
+    return {{x, y}, {w, h}}
+}
+
+@(private = "file")
+_rect_contains_point :: #force_inline proc "contextless" (
+    rect: $R,
+    point: $P,
+) -> bool
+    where intrinsics.type_field_type(R, "pos") == P
+{
+    hi := rect.pos + rect.size
+    return point.x >= rect.pos.x &&
+           point.y >= rect.pos.y &&
+           point.x < hi.x &&
+           point.y < hi.y
+}
+
+@(private = "file")
+_rect_contains_rect :: #force_inline proc "contextless" (
+    rect1, rect2: $R,
+) -> bool {
+    hi1 := rect1.pos + rect1.size
+    hi2 := rect2.pos + rect2.size
+    return rect2.pos.x >= rect1.pos.x &&
+           rect2.pos.y >= rect1.pos.y &&
+           hi2.x <= hi1.x &&
+           hi2.y <= hi1.y
+}
+
+rect_contains_point :: #force_inline proc "contextless" (
+    rect: Rect,
+    point: Point,
+) -> bool {
+    return _rect_contains_point(rect, point)
+}
+
+rectf_contains_pointf :: #force_inline proc "contextless" (
+    rect: RectF,
+    point: PointF,
+) -> bool {
+    return _rect_contains_point(rect, point)
+}
+
+rect_contains_rect :: #force_inline proc "contextless" (
+    rect1: Rect,
+    rect2: Rect,
+) -> bool {
+    return _rect_contains_rect(rect1, rect2)
+}
+
+rectf_contains_rectf :: #force_inline proc "contextless" (
+    rect1: RectF,
+    rect2: RectF,
+) -> bool {
+    return _rect_contains_rect(rect1, rect2)
+}
+
+contains :: proc{
+    rect_contains_point,
+    rectf_contains_pointf,
+    rect_contains_rect,
+    rectf_contains_rectf,
+}
+
+#assert(size_of(PointF) == size_of(clay.Vector2))
+#assert(align_of(PointF) >= align_of(clay.Vector2))
+
 
 MouseButtonState :: enum {
     Released,

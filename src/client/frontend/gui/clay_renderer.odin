@@ -1,0 +1,300 @@
+#+private
+package gui
+
+import "base:runtime"
+import "core:c"
+import "core:math"
+
+import sdl "vendor:sdl3"
+import sdl_ttf "vendor:sdl3/ttf"
+
+import "ext:clay"
+
+sdl_clay_render_clay_commands :: proc(
+    frontend: ^Frontend,
+    rcommands: ^clay.ClayArray(clay.RenderCommand),
+) {
+    sdl.SetRenderDrawBlendMode(frontend.renderer, sdl.BLENDMODE_BLEND)
+
+    for &rcmd in rcommands.internalArray[:rcommands.length] {
+        bounding_box := rcmd.boundingBox
+        rect := sdl.FRect {
+            math.floor(bounding_box.x),
+            math.floor(bounding_box.y),
+            math.floor(bounding_box.width),
+            math.floor(bounding_box.height),
+        }
+
+        #partial switch rcmd.commandType {
+        case .Rectangle:
+            config := &rcmd.renderData.rectangle
+            if config.cornerRadius.topLeft > 0 {
+                sdl_clay_render_fill_rounded_rect(frontend, rect, config.cornerRadius.topLeft, config.backgroundColor)
+            } else {
+                set_draw_color(frontend.renderer, config.backgroundColor)
+                sdl.RenderFillRect(frontend.renderer, &rect)
+            }
+        case .Text:
+            config := &rcmd.renderData.text
+            // A zero length would make SDL_ttf treat the string as null-terminated
+            if config.stringContents.length == 0 do break
+            font_id := FontId(config.fontId)
+            font := frontend.fonts[font_id].main
+            if sdl_ttf.GetFontSize(font) != f32(config.fontSize) {
+                sdl_ttf.SetFontSize(font, f32(config.fontSize))
+            }
+            text := frontend.text_cache[font_id]
+            sdl_ttf.SetTextString(text, config.stringContents.chars, c.size_t(config.stringContents.length))
+            text_color := to_fcolor(config.textColor)
+            sdl_ttf.SetTextColorFloat(text, text_color.r, text_color.g, text_color.b, text_color.a)
+            sdl_ttf.DrawRendererText(text, rect.x, rect.y)
+        case .Border:
+            config := &rcmd.renderData.border
+
+            min_radius := min(rect.w, rect.h) / 2.0
+            clamped_radii := clay.CornerRadius {
+                topLeft     = min(config.cornerRadius.topLeft, min_radius),
+                topRight    = min(config.cornerRadius.topRight, min_radius),
+                bottomLeft  = min(config.cornerRadius.bottomLeft, min_radius),
+                bottomRight = min(config.cornerRadius.bottomRight, min_radius),
+            }
+            // Edges
+            set_draw_color(frontend.renderer, config.color)
+            if config.width.left > 0 {
+                starting_y := rect.y + clamped_radii.topLeft
+                length := rect.h - clamped_radii.topLeft - clamped_radii.bottomLeft
+                line := sdl.FRect{rect.x - 1, starting_y, f32(config.width.left), length}
+                sdl.RenderFillRect(frontend.renderer, &line)
+            }
+            if config.width.right > 0 {
+                starting_x := rect.x + rect.w - f32(config.width.right) + 1
+                starting_y := rect.y + clamped_radii.topRight
+                length := rect.h - clamped_radii.topRight - clamped_radii.bottomRight
+                line := sdl.FRect{starting_x, starting_y, f32(config.width.right), length}
+                sdl.RenderFillRect(frontend.renderer, &line)
+            }
+            if config.width.top > 0 {
+                starting_x := rect.x + clamped_radii.topLeft
+                length := rect.w - clamped_radii.topLeft - clamped_radii.topRight
+                line := sdl.FRect{starting_x, rect.y - 1, length, f32(config.width.top)}
+                sdl.RenderFillRect(frontend.renderer, &line)
+            }
+            if config.width.bottom > 0 {
+                starting_x := rect.x + clamped_radii.bottomLeft
+                starting_y := rect.y + rect.h - f32(config.width.bottom) + 1
+                length := rect.w - clamped_radii.bottomLeft - clamped_radii.bottomRight
+                line := sdl.FRect{starting_x, starting_y, length, f32(config.width.bottom)}
+                sdl.RenderFillRect(frontend.renderer, &line)
+            }
+            // Corners
+            if config.cornerRadius.topLeft > 0 {
+                center_x := rect.x + clamped_radii.topLeft - 1
+                center_y := rect.y + clamped_radii.topLeft - 1
+                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.topLeft,
+                    180.0, 270.0, f32(config.width.top), config.color)
+            }
+            if config.cornerRadius.topRight > 0 {
+                center_x := rect.x + rect.w - clamped_radii.topRight
+                center_y := rect.y + clamped_radii.topRight - 1
+                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.topRight,
+                    270.0, 360.0, f32(config.width.top), config.color)
+            }
+            if config.cornerRadius.bottomLeft > 0 {
+                center_x := rect.x + clamped_radii.bottomLeft - 1
+                center_y := rect.y + rect.h - clamped_radii.bottomLeft
+                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.bottomLeft,
+                    90.0, 180.0, f32(config.width.bottom), config.color)
+            }
+            if config.cornerRadius.bottomRight > 0 {
+                center_x := rect.x + rect.w - clamped_radii.bottomRight
+                center_y := rect.y + rect.h - clamped_radii.bottomRight
+                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.bottomRight,
+                    0.0, 90.0, f32(config.width.bottom), config.color)
+            }
+        case .ScissorStart:
+            clip_rect := sdl.Rect {
+                x = c.int(bounding_box.x),
+                y = c.int(bounding_box.y),
+                w = c.int(bounding_box.width),
+                h = c.int(bounding_box.height),
+            }
+            sdl.SetRenderClipRect(frontend.renderer, &clip_rect)
+        case .ScissorEnd:
+            sdl.SetRenderClipRect(frontend.renderer, nil)
+        case .Image:
+            texture := cast(^sdl.Texture)rcmd.renderData.image.imageData
+            sdl.RenderTexture(frontend.renderer, texture, nil, &rect)
+        case:
+            sdl.Log("Unknown render command type: %d", c.int(rcmd.commandType))
+        }
+    }
+}
+
+// Even in 4K this is enough for smooth curves (low radius or rect size coupled
+// with no AA or low resolution might make it appear as jagged curves)
+NUM_CIRCLE_SEGMENTS :: 16
+
+@(private = "file")
+to_fcolor :: #force_inline proc(color: clay.Color) -> sdl.FColor {
+    return sdl.FColor(color / 255)
+}
+
+@(private = "file")
+set_draw_color :: proc(renderer: ^sdl.Renderer, color: clay.Color) {
+    fcolor := to_fcolor(color)
+    sdl.SetRenderDrawColorFloat(renderer, fcolor.r, fcolor.g, fcolor.b, fcolor.a)
+}
+
+// All rendering is performed by a single SDL call, avoiding multiple
+// RenderRect + plumbing choice for circles.
+@(private = "file")
+sdl_clay_render_fill_rounded_rect :: proc(
+    frontend: ^Frontend,
+    rect: sdl.FRect,
+    corner_radius: f32,
+    clay_color: clay.Color,
+) {
+    runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
+
+    color := to_fcolor(clay_color)
+
+    min_radius := min(rect.w, rect.h) / 2.0
+    radius := min(corner_radius, min_radius)
+
+    num_circle_segments := max(NUM_CIRCLE_SEGMENTS, int(radius * 0.5))
+
+    // Center rect + one arc of (segments + 1) shared points per corner + edge rects
+    total_vertices := 4 + 4 * (num_circle_segments + 1) + 2 * 4
+    total_indices  := 6 + 4 * (num_circle_segments * 3) + 6 * 4
+
+    vertices := make([dynamic]sdl.Vertex, 0, total_vertices, context.temp_allocator)
+    indices := make([dynamic]c.int, 0, total_indices, context.temp_allocator)
+    last :: proc(v: [dynamic]sdl.Vertex) -> c.int { return c.int(len(v)) - 1 }
+
+    left, right := rect.x + radius, rect.x + rect.w - radius
+    top, bottom := rect.y + radius, rect.y + rect.h - radius
+
+    // Define center rectangle
+    append(&vertices,
+        sdl.Vertex{{left , top   }, color, {0, 0}}, // 0 center TL
+        sdl.Vertex{{right, top   }, color, {1, 0}}, // 1 center TR
+        sdl.Vertex{{right, bottom}, color, {1, 1}}, // 2 center BR
+        sdl.Vertex{{left , bottom}, color, {0, 1}}, // 3 center BL
+    )
+    append(&indices, 0, 1, 3, 1, 2, 3)
+
+    // Unit quarter circle, shared by the four corners
+    unit_arc := make([]sdl.FPoint, num_circle_segments + 1, context.temp_allocator)
+    step := (math.PI / 2) / f32(num_circle_segments)
+    for &point, i in unit_arc {
+        angle := f32(i) * step
+        point = {math.cos(angle), math.sin(angle)}
+    }
+
+    // Define rounded corners as triangle fans around the central rectangle
+    // vertex of the same index
+    Corner :: struct {
+        center: sdl.FPoint,
+        sign:   sdl.FPoint,
+    }
+    corners := [4]Corner {
+        {{left , top   }, {-1, -1}}, // Top-left
+        {{right, top   }, { 1, -1}}, // Top-right
+        {{right, bottom}, { 1,  1}}, // Bottom-right
+        {{left , bottom}, {-1,  1}}, // Bottom-left
+    }
+    for corner, j in corners {
+        first := c.int(len(vertices))
+        for point in unit_arc {
+            append(&vertices, sdl.Vertex{corner.center + point * radius * corner.sign, color, {0, 0}})
+        }
+        for i in 0 ..< c.int(num_circle_segments) {
+            append(&indices, c.int(j), first + i, first + i + 1)
+        }
+    }
+
+    // Define edge rectangles
+    // Top edge
+    append(&vertices,
+        sdl.Vertex{{left, rect.y}, color, {0, 0}}, // TL
+        sdl.Vertex{{right, rect.y}, color, {1, 0}}, // TR
+    )
+    append(&indices, 0, last(vertices) - 1, last(vertices), 1, 0, last(vertices))
+    // Right edge
+    append(&vertices,
+        sdl.Vertex{{rect.x + rect.w, top}, color, {1, 0}}, // RT
+        sdl.Vertex{{rect.x + rect.w, bottom}, color, {1, 1}}, // RB
+    )
+    append(&indices, 1, last(vertices) - 1, last(vertices), 2, 1, last(vertices))
+    // Bottom edge
+    append(&vertices,
+        sdl.Vertex{{right, rect.y + rect.h}, color, {1, 1}}, // BR
+        sdl.Vertex{{left, rect.y + rect.h}, color, {0, 1}}, // BL
+    )
+    append(&indices, 2, last(vertices) - 1, last(vertices), 3, 2, last(vertices))
+    // Left edge
+    append(&vertices,
+        sdl.Vertex{{rect.x, bottom}, color, {0, 1}}, // LB
+        sdl.Vertex{{rect.x, top}, color, {0, 0}}, // LT
+    )
+    append(&indices, 3, last(vertices) - 1, last(vertices), 0, 3, last(vertices))
+
+    // Render everything
+    sdl.RenderGeometry(
+        frontend.renderer,
+        nil,
+        raw_data(vertices),
+        c.int(len(vertices)),
+        raw_data(indices),
+        c.int(len(indices)),
+    )
+}
+
+// The arc is rendered in a single SDL call as a ring section, i.e. a triangle
+// strip alternating between outer and inner radius vertices.
+@(private = "file")
+sdl_clay_render_arc :: proc(
+    frontend: ^Frontend,
+    center: sdl.FPoint,
+    radius, start_angle, end_angle, thickness: f32,
+    clay_color: clay.Color,
+) {
+    if thickness <= 0 do return
+
+    runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
+
+    color := to_fcolor(clay_color)
+
+    rad_start := start_angle * math.RAD_PER_DEG
+    rad_end := end_angle * math.RAD_PER_DEG
+
+    // Increase circle segments for larger circles, 1.5 is arbitrary.
+    num_circle_segments := max(NUM_CIRCLE_SEGMENTS, int(radius * 1.5))
+
+    angle_step := (rad_end - rad_start) / f32(num_circle_segments)
+    outer_radius := radius
+    inner_radius := max(radius - thickness, 0)
+
+    vertices := make([]sdl.Vertex, 2 * (num_circle_segments + 1), context.temp_allocator)
+    indices := make([]c.int, 6 * num_circle_segments, context.temp_allocator)
+
+    for i in 0 ..= num_circle_segments {
+        angle := rad_start + f32(i) * angle_step
+        direction := sdl.FPoint{math.cos(angle), math.sin(angle)}
+        vertices[2 * i] = {center + direction * outer_radius, color, {0, 0}}
+        vertices[2 * i + 1] = {center + direction * inner_radius, color, {0, 0}}
+    }
+    for i in 0 ..< num_circle_segments {
+        v := c.int(2 * i)
+        copy(indices[6 * i:], []c.int{v, v + 1, v + 2, v + 1, v + 3, v + 2})
+    }
+
+    sdl.RenderGeometry(
+        frontend.renderer,
+        nil,
+        raw_data(vertices),
+        c.int(len(vertices)),
+        raw_data(indices),
+        c.int(len(indices)),
+    )
+}

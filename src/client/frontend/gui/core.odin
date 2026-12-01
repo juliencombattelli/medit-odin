@@ -8,6 +8,7 @@ import sdl_ttf "vendor:sdl3/ttf"
 
 import kb "medit:client/keybind"
 import "medit:util/perf"
+import "medit:client/ui"
 
 Frontend :: struct {
     window:             ^sdl.Window,
@@ -93,15 +94,12 @@ frontend_render_frame :: proc(frontend: ^Frontend) {
     perf.counter_frame_end(&frontend.perf_counter)
 }
 
-Position :: distinct [2]int
-Color :: distinct [4]u8
-
 frontend_draw_text :: proc(
     frontend: ^Frontend,
     text: string,
     font_id: FontId,
-    position: Position,
-    color: Color,
+    position: ui.Point,
+    color: ui.Color,
 ) {
     if len(text) == 0 do return
     text_cache := frontend.text_cache[font_id]

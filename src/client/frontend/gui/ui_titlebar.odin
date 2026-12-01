@@ -4,12 +4,80 @@ import "core:c"
 
 import sdl "vendor:sdl3"
 
+import "medit:client/ui"
+
+TitlebarHoveredButton :: enum {
+    None,
+    Minimize,
+    Maximize,
+    Close,
+}
+
+TitlebarState :: struct {
+    hovered_button: TitlebarHoveredButton,
+    minimize_button_rect: ui.Rect,
+    maximize_button_rect: ui.Rect,
+    close_button_rect: ui.Rect,
+}
+
 titlebar_init :: proc(window: ^sdl.Window) {
     when ODIN_OS == .Windows {
         // TODO
     } else {
         sdl.SetWindowHitTest(window, _handle_sdl_window_hit_test, nil)
     }
+}
+
+titlebar_update :: proc(gui: ^Gui, window_width: int)
+{
+    titlebar_recalc_button_rects(&gui.titlebar, window_width);
+
+    mouse_position := gui.client_area.mouse.cursor_pos
+    gui.titlebar.hovered_button = titlebar_button_at(
+        ui.Point{cast(int)mouse_position.x, cast(int)mouse_position.y},
+        &gui.titlebar);
+}
+
+titlebar_recalc_button_rects :: proc(
+    titlebar: ^TitlebarState,
+    window_width: int
+) {
+    titlebar.minimize_button_rect = ui.rect(
+        x = window_width - cast(int)(theme.layout_settings.titlebar_button_width * 3),
+        y = 0,
+        w = cast(int)theme.layout_settings.titlebar_button_width,
+        h = cast(int)theme.layout_settings.titlebar_height,
+    );
+
+    titlebar.maximize_button_rect = ui.rect(
+        x = window_width - cast(int)(theme.layout_settings.titlebar_button_width * 2),
+        y = 0,
+        w = cast(int)theme.layout_settings.titlebar_button_width,
+        h = cast(int)theme.layout_settings.titlebar_height,
+    );
+
+    titlebar.close_button_rect = ui.rect(
+        x = window_width - cast(int)(theme.layout_settings.titlebar_button_width * 1),
+        y = 0,
+        w = cast(int)theme.layout_settings.titlebar_button_width,
+        h = cast(int)theme.layout_settings.titlebar_height,
+    );
+}
+
+titlebar_button_at :: proc(
+    point: ui.Point,
+    state: ^TitlebarState
+) -> TitlebarHoveredButton {
+    if (ui.contains(state.minimize_button_rect, point)) {
+        return .Minimize;
+    }
+    if (ui.contains(state.maximize_button_rect, point)) {
+        return .Maximize;
+    }
+    if (ui.contains(state.close_button_rect, point)) {
+        return .Close;
+    }
+    return .None;
 }
 
 // TODO config stub, to be moved to a dedicated package

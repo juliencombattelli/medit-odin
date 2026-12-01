@@ -56,6 +56,7 @@ run :: proc() -> Error {
     )
 
     for running {
+        defer free_all(context.temp_allocator)
         uevent := term.read() or_break
         switch event in uevent {
         case term.ByteEvent:
