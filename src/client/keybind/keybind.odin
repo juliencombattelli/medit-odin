@@ -1,4 +1,4 @@
-package client
+package keybind
 
 import "core:fmt"
 

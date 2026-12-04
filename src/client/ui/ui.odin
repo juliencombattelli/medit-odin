@@ -49,6 +49,16 @@ pointf_to_clay_vector2 :: #force_inline proc "contextless" (p: PointF) -> clay.V
 
 to_clay_vector2 :: proc{point_to_clay_vector2, pointf_to_clay_vector2}
 
+point_to_clay_dimensions :: #force_inline proc "contextless" (p: Point) -> clay.Dimensions {
+    return {f32(p.x), f32(p.y)}
+}
+
+pointf_to_clay_dimensions :: #force_inline proc "contextless" (p: PointF) -> clay.Dimensions {
+    return {p.x, p.y}
+}
+
+to_clay_dimensions :: proc{point_to_clay_dimensions, pointf_to_clay_dimensions}
+
 @(private = "file")
 _rect_contains_point :: #force_inline proc "contextless" (
     rect: $R,

@@ -3,6 +3,7 @@ package tui
 import "core:fmt"
 import "core:os"
 
+import "medit:client"
 import "medit:client/frontend/tui/term"
 import kb "medit:client/keybind"
 
@@ -16,7 +17,7 @@ Error :: union {
     FailedToStart,
 }
 
-run :: proc() -> Error {
+run :: proc(medit: ^client.Medit) -> Error {
     fmt.println("Running in TUI mode")
 
     available() or_return

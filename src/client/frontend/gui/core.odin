@@ -12,6 +12,7 @@ import "ext:clay"
 import kb "medit:client/keybind"
 import "medit:util/perf"
 import "medit:client/ui"
+import "medit:client"
 
 Gui :: struct {
     client_area: ui.ClientAreaState,
@@ -19,6 +20,7 @@ Gui :: struct {
 }
 
 Frontend :: struct {
+    medit:              ^client.Medit,
     window:             ^sdl.Window,
     renderer:           ^sdl.Renderer,
     perf_counter:       perf.Counter,
@@ -27,10 +29,8 @@ Frontend :: struct {
     text_cache:         [FontId]^sdl_ttf.Text,
     fonts:              [FontId]Font,
     gui:                Gui,
+    window_dimensions:  ui.Rect,
     render_commands:    clay.ClayArray(clay.RenderCommand),
-    // TODO move into a core editor struct
-    running:            bool,
-    keybinds:           kb.Keybinds,
 }
 
 frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
@@ -38,14 +38,18 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     sdl_ensure(sdl.Init({.VIDEO}), "SDL_Init") or_return
 
-    frontend.window = sdl.CreateWindow("medit", 800, 600,
-        {.HIDDEN, .BORDERLESS, .RESIZABLE})
+    frontend.window = sdl.CreateWindow(
+        "medit",
+        c.int(frontend.medit.config.window_width),
+        c.int(frontend.medit.config.window_height),
+        {.HIDDEN, .BORDERLESS, .RESIZABLE},
+    )
     sdl_ensure(frontend.window != nil, "SDL_CreateWIndow") or_return
 
     frontend.renderer = sdl.CreateRenderer(frontend.window, nil)
     sdl_ensure(frontend.renderer != nil, "SDL_CreateRenderer") or_return
 
-    titlebar_init(frontend.window)
+    titlebar_init(frontend)
 
     frontend_clay_init(frontend)
 
@@ -85,11 +89,11 @@ frontend_handle_event :: proc(frontend: ^Frontend) -> EventReactionSet {
 
 frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     #partial switch event.type {
-    case .QUIT: frontend.running = false
+    case .QUIT: frontend.medit.running = false
     case .WINDOW_RESIZED:
     case .KEY_DOWN:
         keybind_event := key_translate_event(event)
-        if handled := kb.handle_event(&frontend.keybinds, &keybind_event); handled == true do break
+        if handled := kb.handle_event(&frontend.medit.keybinds, &keybind_event); handled == true do break
         // TODO handle key press not handled by keybinds (unbindable keys)
     case .TEXT_INPUT:
     case .KEYMAP_CHANGED:
@@ -98,14 +102,23 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
 }
 
 frontend_update :: proc(frontend: ^Frontend) {
-    clay.SetLayoutDimensions({800, 600}) // TODO get screen size
+    wx, wy: c.int;
+    sdl.GetWindowPosition(frontend.window, &wx, &wy);
+    ww, wh: c.int;
+    sdl.GetWindowSize(frontend.window, &ww, &wh);
+    frontend.window_dimensions = {
+        pos = {int(wx), int(wy)},
+        size = {int(ww), int(wh)},
+    }
 
-    mouse_buttons := frontend_get_mouse_state(frontend.window, &frontend.gui.client_area.mouse);
+    clay.SetLayoutDimensions(ui.to_clay_dimensions(frontend.window_dimensions.size))
+
+    mouse_buttons := frontend_get_mouse_state(frontend)
     cursor_pos := frontend.gui.client_area.mouse.cursor_pos
     clay.SetPointerState(ui.to_clay_vector2(cursor_pos),
-        frontend.gui.client_area.mouse.buttons[.Left].state >= .Pressed);
+        frontend.gui.client_area.mouse.buttons[.Left].state >= .Pressed)
 
-    titlebar_update(frontend, 800)
+    titlebar_update(frontend)
 
     clay.BeginLayout()
     layout_titlebar(frontend)
@@ -113,8 +126,8 @@ frontend_update :: proc(frontend: ^Frontend) {
 }
 
 frontend_clear :: proc(frontend: ^Frontend) {
-    color := theme.color_scheme.editor_bg;
-    sdl.SetRenderDrawColor(frontend.renderer, color.r, color.g, color.b, color.a);
+    color := frontend.medit.config.theme.color_scheme.editor_bg;
+    sdl.SetRenderDrawColor(frontend.renderer, color.r, color.g, color.b, color.a)
     sdl.RenderClear(frontend.renderer)
 }
 
@@ -156,28 +169,21 @@ frontend_draw_text :: proc(
     )
 }
 
-frontend_get_mouse_state :: proc(window: ^sdl.Window, mouse_state: ^ui.MouseState) -> sdl.MouseButtonFlags {
+frontend_get_mouse_state :: proc(frontend: ^Frontend) -> sdl.MouseButtonFlags {
+    mouse_state := &frontend.gui.client_area.mouse
+    w := frontend.window_dimensions
     // Use SDL_GetGlobalMouseState as SDL_GetMouseState may not get an up-to-date state when mouse is over custom window
     // decorations on Windows
-
     gx, gy: c.float;
     mouse_buttons := sdl.GetGlobalMouseState(&gx, &gy);
 
-    wx, wy: c.int;
-    sdl.GetWindowPosition(window, &wx, &wy);
-    ww, wh: c.int;
-    sdl.GetWindowSize(window, &ww, &wh);
-
-    mouse_state.cursor_pos.x = int(gx - c.float(wx));
-    mouse_state.cursor_pos.y = int(gy - c.float(wy));
+    mouse_state.cursor_pos.x = int(gx - c.float(w.pos.x));
+    mouse_state.cursor_pos.y = int(gy - c.float(w.pos.y));
 
     mouse_state.is_inside_window = ui.contains(
-        ui.rectf(f32(wx), f32(wy), f32(ww), f32(wh)),
+        ui.rectf(f32(w.pos.x), f32(w.pos.y), f32(w.size.x), f32(w.size.y)),
         ui.pointf(gx, gy),
     );
-
-    // printf("mouse_buttons=%u, x=%f, y=%f, inside? %s\n",
-    //     mouse_buttons, mouse_state->pos.x, mouse_state->pos.y, mouse_state->is_inside_window ? "yes" : "no");
 
     return mouse_buttons;
 }

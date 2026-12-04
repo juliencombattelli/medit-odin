@@ -3,6 +3,7 @@ package gui
 import "core:c"
 import "core:fmt"
 import "core:os"
+import "core:strings"
 
 import sdl "vendor:sdl3"
 import sdl_ttf "vendor:sdl3/ttf"
@@ -55,8 +56,7 @@ PROP_SIZE :: sdl_ttf.PROP_FONT_CREATE_SIZE_FLOAT
 PROP_HDPI :: sdl_ttf.PROP_FONT_CREATE_HORIZONTAL_DPI_NUMBER
 PROP_VDPI :: sdl_ttf.PROP_FONT_CREATE_VERTICAL_DPI_NUMBER
 
-DEFAULT_FONT_PATH :: "asset/font/consola.ttf"
-DEFAULT_FONT_SIZE :: 14
+// TODO should be stored in config?
 DEFAULT_FONT_HDPI :: 96
 DEFAULT_FONT_VDPI :: DEFAULT_FONT_HDPI
 
@@ -68,9 +68,9 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
         ensure(font.props != 0)
     }
 
-    // TODO read values from config
-    sdl.SetStringProperty(font.props, PROP_NAME, DEFAULT_FONT_PATH)
-    sdl.SetFloatProperty(font.props, PROP_SIZE, DEFAULT_FONT_SIZE)
+    editor_font_path := strings.clone_to_cstring(frontend.medit.config.editor_font_path, context.temp_allocator)
+    sdl.SetStringProperty(font.props, PROP_NAME, editor_font_path)
+    sdl.SetFloatProperty(font.props, PROP_SIZE, frontend.medit.config.editor_font_size)
     sdl.SetNumberProperty(font.props, PROP_HDPI, DEFAULT_FONT_HDPI)
     sdl.SetNumberProperty(font.props, PROP_VDPI, DEFAULT_FONT_VDPI)
 
@@ -79,8 +79,8 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
         // TODO implement fallback
         fmt.eprintfln(
             "Failed to load editor font from %s (size %d): %s",
-            DEFAULT_FONT_PATH,
-            DEFAULT_FONT_SIZE,
+            editor_font_path,
+            frontend.medit.config.editor_font_size,
             sdl.GetError(),
         )
         os.exit(1)
@@ -89,7 +89,7 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     if !sdl_ttf.FontIsFixedWidth(font.main) {
         fmt.eprintfln(
             "Warning: editor font '%s' is not fixed-width\n",
-            DEFAULT_FONT_PATH,
+            editor_font_path,
         )
     }
 
@@ -117,7 +117,7 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
         // "asset/font/NotoColorEmoji-Regular.ttf",
         "asset/font/OpenMoji-color-colr0_svg.ttf",
         // "asset/font/seguiemj.ttf",
-        DEFAULT_FONT_SIZE,
+        frontend.medit.config.editor_font_size,
         width_factor,
     )
     if font.emoji == nil {
@@ -198,7 +198,7 @@ _FORCE_MONOSPACE_FONTS_MAX_ITER :: 128
 _load_emoji_font_aligned_to :: proc(
     font: ^sdl_ttf.Font,
     path: cstring,
-    size: int,
+    size: f32,
     width_factor: int,
 ) -> ^sdl_ttf.Font {
     if width_factor == 0 {
