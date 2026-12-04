@@ -2,7 +2,9 @@
 package gui
 
 import "base:runtime"
+
 import "core:c"
+import "core:fmt"
 import "core:math"
 
 import sdl "vendor:sdl3"
@@ -10,10 +12,28 @@ import sdl_ttf "vendor:sdl3/ttf"
 
 import "ext:clay"
 
-sdl_clay_render_clay_commands :: proc(
-    frontend: ^Frontend,
-    rcommands: ^clay.ClayArray(clay.RenderCommand),
-) {
+@(private = "file")
+handle_clay_errors :: proc "c" (error_data: clay.ErrorData) {
+    context = runtime.default_context()
+    text := string(error_data.errorText.chars[:error_data.errorText.length])
+    fmt.eprintfln("[clay] %v: %s", error_data.errorType, text)
+}
+
+frontend_clay_init :: proc(frontend: ^Frontend) {
+    width, height: c.int
+    sdl.GetWindowSize(frontend.window, &width, &height)
+    mem_size := c.size_t(clay.MinMemorySize())
+    clay_context := clay.Initialize(
+        clay.CreateArenaWithCapacityAndMemory(mem_size, make([^]u8, mem_size)),
+        {width = c.float(width), height = c.float(height)},
+        {handler = handle_clay_errors},
+    )
+    ensure(clay_context != nil)
+}
+
+frontend_clay_render_commands :: proc(frontend: ^Frontend) {
+    rcommands := &frontend.render_commands
+
     sdl.SetRenderDrawBlendMode(frontend.renderer, sdl.BLENDMODE_BLEND)
 
     for &rcmd in rcommands.internalArray[:rcommands.length] {

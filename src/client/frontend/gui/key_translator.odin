@@ -17,8 +17,10 @@ key_translate_event :: proc(sdl_event: ^sdl.Event) -> (event: kb.Event) {
     case: return
     }
 
+    ensure(sdl_event.key.scancode >= .UNKNOWN)
+
     event.key = _sdl3_keycode_to_keybind_key(sdl_event.key.key)
-    event.scancode = cast(u32)sdl_event.key.scancode // TODO safe cast
+    event.scancode = u32(sdl_event.key.scancode)
     event.modifiers = _sdl3_keymod_to_keybind_mod(sdl_event.key.mod)
     return
 }

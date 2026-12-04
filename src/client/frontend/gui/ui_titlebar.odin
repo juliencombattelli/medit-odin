@@ -1,5 +1,6 @@
 package gui
 
+import "ext:clay"
 import "core:c"
 
 import sdl "vendor:sdl3"
@@ -28,14 +29,12 @@ titlebar_init :: proc(window: ^sdl.Window) {
     }
 }
 
-titlebar_update :: proc(gui: ^Gui, window_width: int)
+titlebar_update :: proc(frontend: ^Frontend, window_width: int)
 {
-    titlebar_recalc_button_rects(&gui.titlebar, window_width);
+    titlebar_recalc_button_rects(&frontend.gui.titlebar, window_width);
 
-    mouse_position := gui.client_area.mouse.cursor_pos
-    gui.titlebar.hovered_button = titlebar_button_at(
-        ui.Point{cast(int)mouse_position.x, cast(int)mouse_position.y},
-        &gui.titlebar);
+    mouse_position := frontend.gui.client_area.mouse.cursor_pos
+    frontend.gui.titlebar.hovered_button = titlebar_button_at(mouse_position, &frontend.gui.titlebar);
 }
 
 titlebar_recalc_button_rects :: proc(
@@ -43,24 +42,24 @@ titlebar_recalc_button_rects :: proc(
     window_width: int
 ) {
     titlebar.minimize_button_rect = ui.rect(
-        x = window_width - cast(int)(theme.layout_settings.titlebar_button_width * 3),
+        x = window_width - (theme.layout_settings.titlebar_button_width * 3),
         y = 0,
-        w = cast(int)theme.layout_settings.titlebar_button_width,
-        h = cast(int)theme.layout_settings.titlebar_height,
+        w = theme.layout_settings.titlebar_button_width,
+        h = theme.layout_settings.titlebar_height,
     );
 
     titlebar.maximize_button_rect = ui.rect(
-        x = window_width - cast(int)(theme.layout_settings.titlebar_button_width * 2),
+        x = window_width - (theme.layout_settings.titlebar_button_width * 2),
         y = 0,
-        w = cast(int)theme.layout_settings.titlebar_button_width,
-        h = cast(int)theme.layout_settings.titlebar_height,
+        w = theme.layout_settings.titlebar_button_width,
+        h = theme.layout_settings.titlebar_height,
     );
 
     titlebar.close_button_rect = ui.rect(
-        x = window_width - cast(int)(theme.layout_settings.titlebar_button_width * 1),
+        x = window_width - (theme.layout_settings.titlebar_button_width * 1),
         y = 0,
-        w = cast(int)theme.layout_settings.titlebar_button_width,
-        h = cast(int)theme.layout_settings.titlebar_height,
+        w = theme.layout_settings.titlebar_button_width,
+        h = theme.layout_settings.titlebar_height,
     );
 }
 
@@ -80,25 +79,150 @@ titlebar_button_at :: proc(
     return .None;
 }
 
+select_titlebar_ctrl_button_color :: proc(
+    frontend: ^Frontend,
+    inactive: ui.Color,
+    hovered: ui.Color,
+) -> clay.Color
+{
+    if frontend.gui.client_area.mouse.is_inside_window && clay.Hovered() {
+         return to_clay_color(hovered);
+    }
+    return to_clay_color(inactive)
+}
+
+
+layout_titlebar :: proc(frontend: ^Frontend) {
+    if clay.UI()({id = clay.ID("titlebar"),
+        layout = {
+            sizing = {
+                width = clay.SizingGrow({}),
+                height = clay.SizingFixed(f32(theme.layout_settings.titlebar_height)),
+            },
+        },
+        backgroundColor = to_clay_color(theme.color_scheme.tab_bar_bg),
+    }) {
+        if clay.UI()({id = clay.ID("titlebar_ctrl_buttons"),
+            layout = {
+                sizing = {
+                    width = clay.SizingGrow({}),
+                    height = clay.SizingGrow({}),
+                },
+            },
+        }) {
+            if clay.UI()({id = clay.ID("titlebar_filler"),
+                layout = {
+                    sizing = {
+                        width = clay.SizingGrow({}),
+                        height = clay.SizingGrow({}),
+                    },
+                },
+            }) {}
+            if clay.UI()({id = clay.ID("titlebar_ctrl_button_min"),
+                layout = {
+                    sizing = {
+                        width = clay.SizingFixed(f32(theme.layout_settings.titlebar_button_width)),
+                        height = clay.SizingGrow({}),
+                    },
+                },
+                backgroundColor = select_titlebar_ctrl_button_color(frontend,
+                    theme.color_scheme.titlebar_ctrl_button_minimize_inactive,
+                    theme.color_scheme.titlebar_ctrl_button_minimize_hovered),
+            }) {}
+            if clay.UI()({id = clay.ID("titlebar_ctrl_button_max"),
+                layout = {
+                    sizing = {
+                        width = clay.SizingFixed(f32(theme.layout_settings.titlebar_button_width)),
+                        height = clay.SizingGrow({}),
+                    },
+                },
+                backgroundColor = select_titlebar_ctrl_button_color(frontend,
+                    theme.color_scheme.titlebar_ctrl_button_maximize_inactive,
+                    theme.color_scheme.titlebar_ctrl_button_maximize_hovered),
+            }) {}
+            if clay.UI()({id = clay.ID("titlebar_ctrl_button_close"),
+                layout = {
+                    sizing = {
+                        width = clay.SizingFixed(f32(theme.layout_settings.titlebar_button_width)),
+                        height = clay.SizingGrow({}),
+                    },
+                },
+                backgroundColor = select_titlebar_ctrl_button_color(frontend,
+                    theme.color_scheme.titlebar_ctrl_button_close_inactive,
+                    theme.color_scheme.titlebar_ctrl_button_close_hovered),
+            }) {}
+        }
+    }
+}
+
 // TODO config stub, to be moved to a dedicated package
 Theme :: struct {
+    color_scheme: struct {
+        editor_fg: ui.Color,
+        editor_bg: ui.Color,
+        line_number: ui.Color,
+        line_number_current: ui.Color,
+        sidebar_bg: ui.Color,
+        cursor: ui.Color,
+        menu_bar_bg: ui.Color,
+        status_bar_bg: ui.Color,
+        tab_bar_bg: ui.Color,
+        tab_bar_bg_hovered: ui.Color,
+        tab_bar_bg_displayed: ui.Color,
+        bottom_panel_bg: ui.Color,
+        panel_border: ui.Color,
+        scrollbar_thumb_inactive: ui.Color,
+        scrollbar_thumb_hovered: ui.Color,
+        scrollbar_thumb_active: ui.Color,
+        titlebar_ctrl_button_minimize_inactive: ui.Color,
+        titlebar_ctrl_button_minimize_hovered: ui.Color,
+        titlebar_ctrl_button_maximize_inactive: ui.Color,
+        titlebar_ctrl_button_maximize_hovered: ui.Color,
+        titlebar_ctrl_button_close_inactive: ui.Color,
+        titlebar_ctrl_button_close_hovered: ui.Color,
+    },
     layout_settings: struct {
         dragged_tab_transparency: u8,
-        titlebar_height: u32,
-        titlebar_button_width: u32,
-        window_resize_border: u32,
-        scrollbar_size: u32,
-        scrollbar_corner_radius: u32,
-        panels_gap: u16,
+        titlebar_height: int,
+        titlebar_button_width: int,
+        window_resize_border: int,
+        scrollbar_size: int,
+        scrollbar_corner_radius: int,
+        panels_gap: int,
         panels_corner_radius: struct {
             top_feft: f32,
             top_right: f32,
             bottom_left: f32,
             bottom_right: f32,
         },
-    }
+    },
 }
-theme :: Theme{
+theme := Theme{
+    color_scheme = {
+        editor_fg = ui.color_from_u32(0xD4D4D4FF),
+        editor_bg = ui.color_from_u32(0x1F1F1FFF),
+        line_number = ui.color_from_u32(0x6e7681FF),
+        line_number_current = ui.color_from_u32(0xD4D4D4FF),
+        sidebar_bg = ui.color_from_u32(0x181818FF),
+        cursor = ui.color_from_u32(0xD4D4D4FF),
+        menu_bar_bg = ui.color_from_u32(0x181818FF),
+        status_bar_bg = ui.color_from_u32(0x181818FF),
+        tab_bar_bg = ui.color_from_u32(0x181818FF),
+        tab_bar_bg_hovered = ui.color_from_u32(0x1F1F1FFF),
+        // TODO dark blue while we don't have the accent bar
+        tab_bar_bg_displayed = ui.color_from_u32(0x00001FFF),
+        bottom_panel_bg = ui.color_from_u32(0x181818FF),
+        panel_border = ui.color_from_u32(0x2B2B2BFF),
+        scrollbar_thumb_inactive = ui.color_from_u32(0xFFFFFF1F),
+        scrollbar_thumb_hovered = ui.color_from_u32(0xFFFFFF3F),
+        scrollbar_thumb_active = ui.color_from_u32(0xFFFFFF5F),
+        titlebar_ctrl_button_minimize_inactive = ui.color_from_u32(0x1F1F1FFF),
+        titlebar_ctrl_button_minimize_hovered = ui.color_from_u32(0x3D3D3DFF),
+        titlebar_ctrl_button_maximize_inactive = ui.color_from_u32(0x1F1F1FFF),
+        titlebar_ctrl_button_maximize_hovered = ui.color_from_u32(0x3D3D3DFF),
+        titlebar_ctrl_button_close_inactive = ui.color_from_u32(0x1F1F1FFF),
+        titlebar_ctrl_button_close_hovered = ui.color_from_u32(0xE81123FF),
+    },
     layout_settings = {
         scrollbar_corner_radius = 6,
         scrollbar_size = 12,
@@ -119,17 +243,19 @@ _handle_sdl_window_hit_test :: proc "c" (
 ) -> sdl.HitTestResult {
     // Meditor* medit = (Meditor*)_data;
     // Theme* theme = &medit->config.theme;
-    area := sdl.Point{_area.x, _area.y}
+    area := ui.Point{int(_area.x), int(_area.y)}
 
-    width: c.int = 0
-    height: c.int = 0
-    sdl.GetWindowSize(window, &width, &height);
+    w, h: c.int
+    sdl.GetWindowSize(window, &w, &h);
 
-    at_left      := area.x < cast(c.int)theme.layout_settings.window_resize_border;
-    at_right     := area.x > width - cast(c.int)theme.layout_settings.window_resize_border;
-    at_top       := area.y < cast(c.int)theme.layout_settings.titlebar_height / 4;
-    at_title_bar := area.y < cast(c.int)theme.layout_settings.titlebar_height;
-    at_bottom    := area.y > height - cast(c.int)theme.layout_settings.window_resize_border;
+    width := int(w)
+    height := int(h)
+
+    at_left      := area.x < theme.layout_settings.window_resize_border;
+    at_right     := area.x > width - theme.layout_settings.window_resize_border;
+    at_top       := area.y < theme.layout_settings.titlebar_height / 4;
+    at_title_bar := area.y < theme.layout_settings.titlebar_height;
+    at_bottom    := area.y > height - theme.layout_settings.window_resize_border;
 
     hit_test := sdl.HitTestResult.NORMAL;
 

@@ -1,6 +1,9 @@
 package ui
 
 import "base:intrinsics"
+
+import "core:math"
+
 import "ext:clay"
 
 Point :: distinct [2]int
@@ -10,6 +13,15 @@ Rect :: struct {pos, size: Point}
 RectF :: struct {pos, size: PointF}
 
 Color :: distinct [4]u8
+
+color_from_u32 :: #force_inline proc "contextless" (code: u32) -> Color {
+    return {
+        u8(code >> (8 * 3)) & max(u8),
+        u8(code >> (8 * 2)) & max(u8),
+        u8(code >> (8 * 1)) & max(u8),
+        u8(code >> (8 * 0)) & max(u8),
+    }
+}
 
 point :: #force_inline proc "contextless" (x, y: int) -> Point {
     return {x, y}
@@ -26,6 +38,16 @@ rect :: #force_inline proc "contextless" (x, y, w, h: int) -> Rect {
 rectf :: #force_inline proc "contextless" (x, y, w, h: f32) -> RectF {
     return {{x, y}, {w, h}}
 }
+
+point_to_clay_vector2 :: #force_inline proc "contextless" (p: Point) -> clay.Vector2 {
+    return {f32(p.x), f32(p.y)}
+}
+
+pointf_to_clay_vector2 :: #force_inline proc "contextless" (p: PointF) -> clay.Vector2 {
+    return {p.x, p.y}
+}
+
+to_clay_vector2 :: proc{point_to_clay_vector2, pointf_to_clay_vector2}
 
 @(private = "file")
 _rect_contains_point :: #force_inline proc "contextless" (
@@ -109,19 +131,19 @@ MouseButtonKind :: enum {
 
 MouseButtonData :: struct {
     state:        MouseButtonState,
-    click_origin: [2]f32,
+    click_origin: Point,
     foo: clay.Arena,
 }
 
 MouseState :: struct {
-    cursor_pos:       [2]f32,
+    cursor_pos:       Point,
     scroll_delta:     [2]f32,
     buttons:          [MouseButtonKind]MouseButtonData,
     is_inside_window: bool,
 }
 
 DragState :: struct {
-    click_origin: [2]f32,
+    click_origin: Point,
     active_id:    u32,
     is_droppable: bool,
 }

@@ -93,15 +93,15 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
         )
     }
 
-    line_spacing := sdl_ttf.GetFontLineSkip(font.main)
-    font_height := sdl_ttf.GetFontHeight(font.main)
+    line_spacing := cast(int)sdl_ttf.GetFontLineSkip(font.main)
+    font_height := cast(int)sdl_ttf.GetFontHeight(font.main)
 
-    font.line_spacing = cast(int)line_spacing // TODO safe cast
-    font.line_centering_offset = cast(int)(line_spacing - font_height + 1) / 2 // TODO safe cast
+    font.line_spacing = line_spacing
+    font.line_centering_offset = (line_spacing - font_height + 1) / 2
 
-    w: c.int = 0
+    w: c.int
     sdl_ttf.GetStringSize(font.main, raw_data(string("M")), 0, &w, nil)
-    font.default_cursor_width = cast(int)w // TODO safe cast
+    font.default_cursor_width = int(w)
 
     frontend.text_cache[font_id] = sdl_ttf.CreateText(
         frontend.text_engine,
@@ -185,12 +185,12 @@ _EMOJI_FONT_TEST_STRING :: """
 
 
 _glyph_width :: proc(font: ^sdl_ttf.Font, s: cstring) -> int {
-    w: c.int = 0
+    w: c.int
     if !sdl_ttf.MeasureString(font, transmute([^]u8)s, 0, 0, &w, nil) {
         fmt.eprintfln("Error: failed to get font metric: %s", sdl.GetError())
         return 0
     }
-    return cast(int)w / _FONT_TEST_CHAR_COUNT // TODO safe cast
+    return int(w) / _FONT_TEST_CHAR_COUNT
 }
 
 _FORCE_MONOSPACE_FONTS_MAX_ITER :: 128
@@ -202,14 +202,14 @@ _load_emoji_font_aligned_to :: proc(
     width_factor: int,
 ) -> ^sdl_ttf.Font {
     if width_factor == 0 {
-        return sdl_ttf.OpenFont(path, cast(f32)size)
+        return sdl_ttf.OpenFont(path, f32(size))
     }
 
     main_font_w := _glyph_width(font, _EDITOR_FONT_TEST_STRING)
 
     factor: f32 = 1.0
     for iter := _FORCE_MONOSPACE_FONTS_MAX_ITER; iter > 0; iter -= 1 {
-        emoji_font := sdl_ttf.OpenFont(path, cast(f32)size * factor)
+        emoji_font := sdl_ttf.OpenFont(path, f32(size) * factor)
         emoji_font_w := _glyph_width(emoji_font, _EMOJI_FONT_TEST_STRING)
         if (emoji_font_w > width_factor * main_font_w) {
             factor -= factor / 2.0
