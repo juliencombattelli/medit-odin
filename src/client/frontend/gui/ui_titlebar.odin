@@ -8,10 +8,21 @@ import sdl "vendor:sdl3"
 import "medit:client/ui"
 
 TitlebarHoveredButton :: enum {
+    // TODO add support for Restore button
     None,
     Minimize,
     Maximize,
     Close,
+}
+
+to_ui_custom_element :: proc(button: TitlebarHoveredButton) -> ui.CustomElementKind {
+    switch button {
+        case .None: return .Unknown
+        case .Minimize: return .TitlebarButtonMinimize
+        case .Maximize: return .TitlebarButtonMaximize
+        case .Close: return .TitlebarButtonClose
+    }
+    return .Unknown
 }
 
 TitlebarState :: struct {
@@ -92,6 +103,20 @@ select_titlebar_ctrl_button_color :: proc(
     return to_clay_color(inactive)
 }
 
+layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarHoveredButton) {
+    ui_element := new(ui.CustomElementData, context.temp_allocator)
+    ui_element.kind = to_ui_custom_element(icon)
+    if clay.UI()({
+        layout = {
+            sizing = {
+                width = clay.SizingFixed(10),
+                height = clay.SizingFixed(10),
+            },
+        },
+        backgroundColor = to_clay_color(frontend.medit.config.theme.color_scheme.editor_fg),
+        custom = { customData = ui_element },
+    }) {}
+}
 
 layout_titlebar :: proc(frontend: ^Frontend) {
     theme := &frontend.medit.config.theme
@@ -127,33 +152,42 @@ layout_titlebar :: proc(frontend: ^Frontend) {
                         width = clay.SizingFixed(f32(theme.layout_settings.titlebar_button_width)),
                         height = clay.SizingGrow({}),
                     },
+                    childAlignment = {x = .Center, y = .Center},
                 },
                 backgroundColor = select_titlebar_ctrl_button_color(frontend,
                     theme.color_scheme.titlebar_ctrl_button_minimize_inactive,
                     theme.color_scheme.titlebar_ctrl_button_minimize_hovered),
-            }) {}
+            }) {
+                layout_titlebar_icon(frontend, .Minimize)
+            }
             if clay.UI()({id = clay.ID("titlebar_ctrl_button_max"),
                 layout = {
                     sizing = {
                         width = clay.SizingFixed(f32(theme.layout_settings.titlebar_button_width)),
                         height = clay.SizingGrow({}),
                     },
+                    childAlignment = {x = .Center, y = .Center},
                 },
                 backgroundColor = select_titlebar_ctrl_button_color(frontend,
                     theme.color_scheme.titlebar_ctrl_button_maximize_inactive,
                     theme.color_scheme.titlebar_ctrl_button_maximize_hovered),
-            }) {}
+            }) {
+                layout_titlebar_icon(frontend, .Maximize)
+            }
             if clay.UI()({id = clay.ID("titlebar_ctrl_button_close"),
                 layout = {
                     sizing = {
                         width = clay.SizingFixed(f32(theme.layout_settings.titlebar_button_width)),
                         height = clay.SizingGrow({}),
                     },
+                    childAlignment = {x = .Center, y = .Center},
                 },
                 backgroundColor = select_titlebar_ctrl_button_color(frontend,
                     theme.color_scheme.titlebar_ctrl_button_close_inactive,
                     theme.color_scheme.titlebar_ctrl_button_close_hovered),
-            }) {}
+            }) {
+                layout_titlebar_icon(frontend, .Close)
+            }
         }
     }
 }

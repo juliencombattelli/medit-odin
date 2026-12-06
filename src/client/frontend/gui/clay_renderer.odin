@@ -12,6 +12,8 @@ import sdl_ttf "vendor:sdl3/ttf"
 
 import "ext:clay"
 
+import "medit:client/ui"
+
 @(private = "file")
 handle_clay_errors :: proc "c" (error_data: clay.ErrorData) {
     context = runtime.default_context()
@@ -144,10 +146,68 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
         case .Image:
             texture := cast(^sdl.Texture)rcmd.renderData.image.imageData
             sdl.RenderTexture(frontend.renderer, texture, nil, &rect)
+        case .Custom:
+            config := &rcmd.renderData.custom
+            if config.customData == nil do break
+            custom := (^ui.CustomElementData)(config.customData)^
+            #partial switch custom.kind {
+                case .Unknown: sdl.Log("Unknown custom render command")
+                case .TitlebarButtonMinimize, .TitlebarButtonMaximize,
+                     .TitlebarButtonRestore, .TitlebarButtonClose:
+                    render_titlebar_icon(frontend.renderer, rect, custom.kind, config.backgroundColor)
+            }
         case:
             sdl.Log("Unknown render command type: %d", c.int(rcmd.commandType))
         }
     }
+}
+
+@(private = "file")
+render_titlebar_icon :: proc(r: ^sdl.Renderer, rect: sdl.FRect, icon: ui.CustomElementKind, color: clay.Color) {
+    t := max(1, math.floor(rect.w / 10)) // stroke width: 1px at 100% scale
+    set_draw_color(r, color)
+
+    outline :: proc(r: ^sdl.Renderer, b: sdl.FRect, t: f32) {
+        edges := [4]sdl.FRect{
+            {b.x, b.y, b.w, t},                 // top
+            {b.x, b.y + b.h - t, b.w, t},       // bottom
+            {b.x, b.y + t, t, b.h - 2 * t},     // left
+            {b.x + b.w - t, b.y + t, t, b.h - 2 * t}, // right
+        }
+        sdl.RenderFillRects(r, &edges[0], 4)
+    }
+
+    #partial switch icon {
+    case .TitlebarButtonMinimize:
+        line := sdl.FRect{rect.x, math.floor(rect.y + rect.h / 2), rect.w, t}
+        sdl.RenderFillRect(r, &line)
+    case .TitlebarButtonMaximize:
+        outline(r, rect, t)
+    case .TitlebarButtonRestore:
+        off := 2 * t
+        front := sdl.FRect{rect.x, rect.y + off, rect.w - off, rect.h - off}
+        outline(r, front, t)
+        // the back square shows only its top and right edges
+        back := [2]sdl.FRect{
+            {rect.x + off, rect.y, rect.w - off, t},
+            {rect.x + rect.w - t, rect.y, t, rect.h - off - off},
+        }
+        sdl.RenderFillRects(r, &back[0], 2)
+    case .TitlebarButtonClose:
+        fc := to_fcolor(color)
+        thick_line(r, {rect.x, rect.y}, {rect.x + rect.w, rect.y + rect.h}, t, fc)
+        thick_line(r, {rect.x + rect.w, rect.y}, {rect.x, rect.y + rect.h}, t, fc)
+    }
+}
+
+// sdl.RenderLine is always 1px, so draw the line as a quad to control its thickness
+@(private = "file")
+thick_line :: proc(r: ^sdl.Renderer, a, b: sdl.FPoint, t: f32, color: sdl.FColor) {
+    d := b - a
+    n := sdl.FPoint{-d.y, d.x} / math.sqrt(d.x * d.x + d.y * d.y) * (t / 2)
+    verts := [4]sdl.Vertex{{a + n, color, {}}, {b + n, color, {}}, {b - n, color, {}}, {a - n, color, {}}}
+    idx := [6]c.int{0, 1, 2, 0, 2, 3}
+    sdl.RenderGeometry(r, nil, &verts[0], 4, &idx[0], 6)
 }
 
 // Even in 4K this is enough for smooth curves (low radius or rect size coupled

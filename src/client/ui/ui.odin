@@ -142,7 +142,6 @@ MouseButtonKind :: enum {
 MouseButtonData :: struct {
     state:        MouseButtonState,
     click_origin: Point,
-    foo: clay.Arena,
 }
 
 MouseState :: struct {
@@ -170,4 +169,17 @@ ClientAreaState :: struct {
     mouse:   MouseState,
     drag:    DragState,
     toggles: bit_set[Toggles],
+}
+
+CustomElementKind :: enum {
+    Unknown,
+    TitlebarButtonMinimize,
+    TitlebarButtonMaximize,
+    TitlebarButtonRestore,
+    TitlebarButtonClose,
+}
+
+CustomElementData :: struct {
+    kind: CustomElementKind,
+    data: union {}
 }
