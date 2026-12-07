@@ -1,24 +1,22 @@
 package build
 
-import "base:runtime"
 import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:path/filepath"
-import "core:slice"
 import "core:strings"
 import "core:terminal"
 import "core:terminal/ansi"
 import "core:time"
 
-SEP :: filepath.SEPARATOR_STRING
+OUT_DIR :: []string{"out"}
 
-BUILD_SRC_FILE :: "." + SEP + "build.odin"
+BUILD_SRC_FILE ::  "build.odin"
 when ODIN_OS == .Windows {
-    BUILD_EXE_FILE :: "." + SEP + "build.exe"
+    BUILD_EXE_FILE :: "build.exe"
     OLD_BUILD_EXE_FILE :: BUILD_EXE_FILE + ".old"
 } else {
-    BUILD_EXE_FILE :: "." + SEP + "build"
+    BUILD_EXE_FILE :: "build"
 }
 
 main :: proc() {
@@ -30,9 +28,7 @@ main :: proc() {
     build_medit()
 }
 
-DEFAULT_OUT_DIR :: []string{".", "out"}
-
-BASE_ARGS :: []string {
+BASE_ARGS :: []string{
     "odin",
     "build",
     "src",
@@ -51,25 +47,27 @@ when ODIN_OS == .Windows {
 
 build_medit :: proc() -> ! {
     log.info("Building medit...")
-    out_dir := join_paths(DEFAULT_OUT_DIR)
+    out_dir := join_paths(OUT_DIR)
     os.make_directory_all(out_dir)
+    exe_path := join_paths({out_dir, "medit"})
     state := process_run(
         BASE_ARGS, PLATFORM_ARGS,
-        {fmt.tprintf("-out:%s", join_paths(DEFAULT_OUT_DIR, {"medit"}))},
+        {fmt.tprintf("-out:%s", exe_path)},
         os.args[1:],
     )
-    log.infof("Executable written to %s", join_paths(DEFAULT_OUT_DIR, {"medit"}))
-    when ODIN_OS == .Windows {
-        if state.success && state.exit_code == 0 {
-            copy_odin_vendored_dlls(DEFAULT_OUT_DIR)
-        }
+    if state.success && state.exit_code == 0 {
+        log.infof("Executable written to %s", exe_path)
+        when ODIN_OS == .Windows do copy_odin_vendored_dlls()
+    }
+    else {
+        log.error("Failed to build medit")
     }
     os.exit(state.exit_code)
 }
 
 // Dynamically linked libraries on Windows must sit next to the executable for
 // the loader to find them
-copy_odin_vendored_dlls :: proc(out_dir: []string) {
+copy_odin_vendored_dlls :: proc() {
     DLLS :: [][]string{
         {"vendor", "sdl3", "SDL3.dll"},
         {"vendor", "sdl3", "ttf", "SDL3_ttf.dll"},
@@ -87,12 +85,9 @@ copy_odin_vendored_dlls :: proc(out_dir: []string) {
 
     for parts in DLLS {
         src := join_paths({odin_root_dir}, parts)
-        dst := join_paths(out_dir, {parts[len(parts) - 1]})
+        dst := join_paths(OUT_DIR, {parts[len(parts) - 1]})
         if is_up_to_date(dst, src) do continue
-        log.infof("Copying %s into %s",
-            join_paths({"<odin-root>"}, parts),
-            join_paths(out_dir, {parts[len(parts) - 1]}),
-        )
+        log.infof("Copying %s into %s", join_paths({"<odin-root>"}, parts), dst)
         if copy_err := os.copy_file(dst, src); copy_err != nil {
             log.errorf("Could not copy %s: %v", src, copy_err)
             os.exit(1)
@@ -151,11 +146,11 @@ logger_proc :: proc(
     options: log.Options,
     location := #caller_location,
 ) {
-    DEBUG :: ansi.CSI + ansi.FAINT + ansi.SGR
-    INFO :: ansi.CSI + ansi.BOLD + ansi.SGR
-    WARNING :: ansi.CSI + ansi.BOLD + ansi.FG_YELLOW + ansi.SGR
-    ERROR :: ansi.CSI + ansi.BOLD + ansi.FG_RED + ansi.SGR
-    RESET :: ansi.CSI + ansi.RESET + ansi.SGR
+    DEBUG   :: ansi.CSI + ansi.FAINT            + ansi.SGR
+    INFO    :: ansi.CSI + ansi.BOLD             + ansi.SGR
+    WARNING :: ansi.CSI + ansi.FG_BRIGHT_YELLOW + ansi.SGR
+    ERROR   :: ansi.CSI + ansi.FG_BRIGHT_RED    + ansi.SGR
+    RESET   :: ansi.CSI + ansi.RESET            + ansi.SGR
 
     color :: proc(options: log.Options, seq: string) -> string {
         return .Terminal_Color in options ? seq : ""
