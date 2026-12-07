@@ -1,7 +1,11 @@
 # The output binary
 /medit
+/medit.exe
 # The builder binary
 /build
+/build.exe
+# The default out directory
+/out
 # The default log file
 medit.log
 # Misc tooling
