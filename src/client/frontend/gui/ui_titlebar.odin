@@ -135,11 +135,17 @@ layout_titlebar :: proc(frontend: ^Frontend) {
         },
         backgroundColor = to_clay_color(theme.color_scheme.tab_bar_bg),
     }) {
-        clay.Text("medit", clay.TextConfig({
-            fontId = u16(FontId.Ui),
-            textAlignment = .Center,
-            textColor = {255, 255, 255, 255},
-        }))
+        if clay.UI()({id = clay.ID("titlebar_window_title"),
+            floating = {
+                attachTo = .Parent,
+                attachment = {element = .CenterCenter, parent = .CenterCenter},
+            },
+        }) {
+            clay.Text("medit", clay.TextConfig({
+                fontId = u16(FontId.Ui),
+                textColor = {255, 255, 255, 255},
+            }))
+        }
         if clay.UI()({id = clay.ID("titlebar_ctrl_buttons"),
             layout = {
                 sizing = {

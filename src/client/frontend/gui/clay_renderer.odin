@@ -21,6 +21,7 @@ handle_clay_errors :: proc "c" (error_data: clay.ErrorData) {
     fmt.eprintfln("[clay] %v: %s", error_data.errorType, text)
 }
 
+@(private="file")
 clay_sdl_measure_text :: proc "c" (
     text: clay.StringSlice,
     config: ^clay.TextElementConfig,
@@ -31,12 +32,30 @@ clay_sdl_measure_text :: proc "c" (
 
     sdl_ttf.SetFontSize(font.main, c.float(config.fontSize));
 
-    width, height: c.int;
-    if (!sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, &height)) {
+    width: c.int;
+    if (!sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, nil)) {
         sdl.LogError(c.int(sdl.LogPriority.ERROR), "Failed to measure text: %s", sdl.GetError());
     }
 
-    return {c.float(width), c.float(height)};
+    // Use the font's line height rather than the string's: SDL_ttf grows the
+    // string height when a glyph overflows the font's ascent/descent (e.g. '█'),
+    // which would make the layout depend on the characters being displayed.
+    return {c.float(width), c.float(sdl_ttf.GetFontHeight(font.main))};
+}
+
+// How far the tallest glyph of `s` rises above the font's ascent, i.e. how much
+// SDL_ttf pushes the baseline down when drawing `s`. Zero for ordinary text.
+@(private="file")
+_text_top_overflow :: proc(font: ^sdl_ttf.Font, s: string) -> f32 {
+    ascent := sdl_ttf.GetFontAscent(font)
+    top := ascent
+    for r in s {
+        glyph_top: c.int
+        if sdl_ttf.GetGlyphMetrics(font, u32(r), nil, nil, nil, &glyph_top, nil) {
+            top = max(top, glyph_top)
+        }
+    }
+    return f32(top - ascent)
 }
 
 frontend_clay_init :: proc(frontend: ^Frontend) {
@@ -77,8 +96,10 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             }
         case .Text:
             config := &rcmd.renderData.text
+
             // A zero length would make SDL_ttf treat the string as null-terminated
             if config.stringContents.length == 0 do break
+
             font_id := FontId(config.fontId)
             font := frontend.fonts[font_id].main
             if sdl_ttf.GetFontSize(font) != f32(config.fontSize) {
@@ -87,13 +108,25 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             text := frontend.text_cache[font_id]
             sdl_ttf.SetTextString(text, config.stringContents.chars, c.size_t(config.stringContents.length))
             text_color := to_fcolor(config.textColor)
-            fmt.printfln("yolo printing '%s' with color {{%f,%f,%f,%f}} at {{%f,%f}}",
-                config.stringContents.baseChars,
-                text_color.r, text_color.g, text_color.b, text_color.a,
-                rect.x, rect.y,
-            )
             sdl_ttf.SetTextColorFloat(text, text_color.r, text_color.g, text_color.b, text_color.a)
-            sdl_ttf.DrawRendererText(text, rect.x, rect.y)
+
+            // The box is one font line tall (see clay_sdl_measure_text). Place
+            // the baseline so the capitals are centered in it: the empty space
+            // above capitals and below the baseline is uneven, so centering the
+            // line box itself makes the text look off-center.
+            ascent := f32(sdl_ttf.GetFontAscent(font))
+            line_height := f32(sdl_ttf.GetFontHeight(font))
+            cap_height: c.int
+            sdl_ttf.GetGlyphMetrics(font, 'H', nil, nil, nil, &cap_height, nil)
+            baseline := bounding_box.y + (line_height + f32(cap_height)) / 2
+
+            // SDL_ttf draws the baseline at y + ascent, pushed further down when
+            // a glyph overflows the ascent: compensate so every string shares the
+            // same baseline whatever characters it contains.
+            text_str := string(config.stringContents.chars[:config.stringContents.length])
+            top_overflow := _text_top_overflow(font, text_str)
+
+            sdl_ttf.DrawRendererText(text, rect.x, math.round(baseline - ascent - top_overflow))
         case .Border:
             config := &rcmd.renderData.border
 
