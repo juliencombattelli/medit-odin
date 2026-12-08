@@ -100,7 +100,7 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     font.line_centering_offset = (line_spacing - font_height + 1) / 2
 
     w: c.int
-    sdl_ttf.GetStringSize(font.main, raw_data(string("M")), 0, &w, nil)
+    sdl_ttf.GetStringSize(font.main, raw_data(string("█")), 0, &w, nil)
     font.default_cursor_width = int(w)
 
     frontend.text_cache[font_id] = sdl_ttf.CreateText(
@@ -157,16 +157,16 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
 _FONT_TEST_CHAR_COUNT :: 100
 
 _EDITOR_FONT_TEST_STRING :: """
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
-    MMMMMMMMMM
+    ██████████
+    ██████████
+    ██████████
+    ██████████
+    ██████████
+    ██████████
+    ██████████
+    ██████████
+    ██████████
+    ██████████
     """
 
 
