@@ -63,6 +63,16 @@ wake_sdl_event_loop :: proc "contextless" () {
 }
 
 @(private="file")
+hit_test_to_titlebar_button :: proc "contextless" (hit: windows.WPARAM) -> TitlebarHoveredButton {
+    switch hit {
+        case windows.HTMINBUTTON: return .Minimize
+        case windows.HTMAXBUTTON: return .Maximize
+        case windows.HTCLOSE: return .Close
+    }
+    return .None
+}
+
+@(private="file")
 custom_wndproc :: proc "system" (
     hwnd:   windows.HWND,
     msg:    windows.UINT,
@@ -116,19 +126,38 @@ custom_wndproc :: proc "system" (
             windows.TrackMouseEvent(&tracking)
             wake_sdl_event_loop()
         case windows.WM_NCMOUSELEAVE:
+            titlebar.pressed_button = .None
             wake_sdl_event_loop()
-        case windows.WM_NCLBUTTONDOWN:
-        case windows.WM_NCLBUTTONUP:
-            // Swallow left-button-down on our custom caption buttons.
-            // Left to DefWindowProc, a caption hit-test (HTMIN/HTMAX/HTCLOSE) starts a modal button-tracking loop:
-            // it captures the mouse and spins its own message loop until release, which freezes our main loop (and its
-            // per-frame SDL_GetGlobalMouseState poll) and then fires WM_SYSCOMMAND itself, double-handling the click and
-            // desyncing our edge detector. Returning 0 suppresses all of that so our portable poll is the single click authority.
-            // We also send a dummy event to the SDL mainloop as something happened.
-            if (wparam == windows.HTMINBUTTON || wparam == windows.HTMAXBUTTON || wparam == windows.HTCLOSE) {
+        case windows.WM_NCLBUTTONDOWN, windows.WM_NCLBUTTONDBLCLK:
+            // Handle clicks on our custom caption buttons ourselves instead of DefWindowProc.
+            // Left to DefWindowProc, a caption hit-test (HTMIN/HTMAX/HTCLOSE) starts a modal button-tracking loop that
+            // freezes our main loop and only fires WM_SYSCOMMAND if the button is released inside the button rect
+            // computed by Windows for a standard frame, which does not match our custom button rects.
+            if button := hit_test_to_titlebar_button(wparam); button != .None {
+                titlebar.pressed_button = button
                 wake_sdl_event_loop()
                 return 0
             }
+        case windows.WM_NCLBUTTONUP:
+            if button := hit_test_to_titlebar_button(wparam); button != .None {
+                pressed := titlebar.pressed_button
+                titlebar.pressed_button = .None
+                if pressed == button {
+                    switch button {
+                        case .None:
+                        case .Minimize:
+                            windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, windows.SC_MINIMIZE, 0)
+                        case .Maximize:
+                            command: windows.WPARAM = windows.IsZoomed(hwnd) ? windows.SC_RESTORE : windows.SC_MAXIMIZE
+                            windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, command, 0)
+                        case .Close:
+                            windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, windows.SC_CLOSE, 0)
+                    }
+                }
+                wake_sdl_event_loop()
+                return 0
+            }
+            titlebar.pressed_button = .None
     }
 
     return windows.CallWindowProcW(sdl_wndproc, hwnd, msg, wparam, lparam)

@@ -27,6 +27,7 @@ to_ui_custom_element :: proc(button: TitlebarHoveredButton) -> ui.CustomElementK
 
 TitlebarState :: struct {
     hovered_button: TitlebarHoveredButton,
+    pressed_button: TitlebarHoveredButton,
     minimize_button_rect: ui.Rect,
     maximize_button_rect: ui.Rect,
     close_button_rect: ui.Rect,
