@@ -38,11 +38,15 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     sdl_ensure(sdl.Init({.VIDEO}), "SDL_Init") or_return
 
+    window_flags := sdl.WindowFlags{.HIDDEN, .RESIZABLE, .BORDERLESS, .HIGH_PIXEL_DENSITY}
+
+    disable_borderless_window_on_wsl_with_x11(&window_flags)
+
     frontend.window = sdl.CreateWindow(
         "medit",
         c.int(frontend.medit.config.window_width),
         c.int(frontend.medit.config.window_height),
-        {.HIDDEN, .BORDERLESS, .RESIZABLE},
+        window_flags,
     )
     sdl_ensure(frontend.window != nil, "SDL_CreateWIndow") or_return
 
@@ -186,4 +190,16 @@ frontend_get_mouse_state :: proc(frontend: ^Frontend) -> sdl.MouseButtonFlags {
     )
 
     return mouse_buttons
+}
+
+disable_borderless_window_on_wsl_with_x11 :: proc(window_flags: ^sdl.WindowFlags) {
+    when ODIN_OS == .Linux {
+        is_running_on_wslg := sdl.getenv("WSL2_GUI_APPS_ENABLED");
+        fmt.printfln("is_running_on_wslg=%s", is_running_on_wslg)
+        if (is_running_on_wslg != nil && sdl.strcmp(sdl.GetCurrentVideoDriver(), "x11") == 0) {
+            // When running in WSLg using X11, borderless apps show a weird offset from top-left screen corner when
+            // maximized if fractional scaling is used. So we force classic windowed mode with borders.
+            window_flags^ -= {.BORDERLESS};
+        }
+    }
 }
