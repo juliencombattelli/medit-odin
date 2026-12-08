@@ -142,14 +142,14 @@ frontend_clear :: proc(frontend: ^Frontend) {
 frontend_draw_frame :: proc(frontend: ^Frontend) {
     frontend_clay_render_commands(frontend)
 
-    greeting_text :: "😊 Medit 😊"
-    frontend_draw_text(
-        frontend,
-        greeting_text,
-        .Editor,
-        {0, 0},
-        {255, 255, 255, 255},
-    )
+    // greeting_text :: "😊 Medit 😊"
+    // frontend_draw_text(
+    //     frontend,
+    //     greeting_text,
+    //     .Editor,
+    //     {0, 0},
+    //     {255, 255, 255, 255},
+    // )
 }
 
 frontend_render_frame :: proc(frontend: ^Frontend) {

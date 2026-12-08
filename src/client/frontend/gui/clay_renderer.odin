@@ -21,6 +21,24 @@ handle_clay_errors :: proc "c" (error_data: clay.ErrorData) {
     fmt.eprintfln("[clay] %v: %s", error_data.errorType, text)
 }
 
+clay_sdl_measure_text :: proc "c" (
+    text: clay.StringSlice,
+    config: ^clay.TextElementConfig,
+    userdata: rawptr
+) -> clay.Dimensions {
+    fonts := cast(^[FontId]Font)userdata;
+    font := &fonts[FontId(config.fontId)];
+
+    sdl_ttf.SetFontSize(font.main, c.float(config.fontSize));
+
+    width, height: c.int;
+    if (!sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, &height)) {
+        sdl.LogError(c.int(sdl.LogPriority.ERROR), "Failed to measure text: %s", sdl.GetError());
+    }
+
+    return {c.float(width), c.float(height)};
+}
+
 frontend_clay_init :: proc(frontend: ^Frontend) {
     width, height: c.int
     sdl.GetWindowSize(frontend.window, &width, &height)
@@ -31,6 +49,7 @@ frontend_clay_init :: proc(frontend: ^Frontend) {
         {handler = handle_clay_errors},
     )
     ensure(clay_context != nil)
+    clay.SetMeasureTextFunction(clay_sdl_measure_text, &frontend.fonts);
 }
 
 frontend_clay_render_commands :: proc(frontend: ^Frontend) {
@@ -68,6 +87,11 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             text := frontend.text_cache[font_id]
             sdl_ttf.SetTextString(text, config.stringContents.chars, c.size_t(config.stringContents.length))
             text_color := to_fcolor(config.textColor)
+            fmt.printfln("yolo printing '%s' with color {{%f,%f,%f,%f}} at {{%f,%f}}",
+                config.stringContents.baseChars,
+                text_color.r, text_color.g, text_color.b, text_color.a,
+                rect.x, rect.y,
+            )
             sdl_ttf.SetTextColorFloat(text, text_color.r, text_color.g, text_color.b, text_color.a)
             sdl_ttf.DrawRendererText(text, rect.x, rect.y)
         case .Border:

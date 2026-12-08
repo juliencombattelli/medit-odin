@@ -111,7 +111,7 @@ layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarHoveredButton) {
         frontend.medit.config.theme.color_scheme.editor_fg
     ui_element := new(ui.CustomElementData, context.temp_allocator)
     ui_element.kind = to_ui_custom_element(icon)
-    if clay.UI()({
+    clay.UI()({
         layout = {
             sizing = {
                 width = clay.SizingFixed(10),
@@ -120,7 +120,7 @@ layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarHoveredButton) {
         },
         backgroundColor = to_clay_color(text_color),
         custom = { customData = ui_element },
-    }) {}
+    })
 }
 
 layout_titlebar :: proc(frontend: ^Frontend) {
@@ -135,6 +135,11 @@ layout_titlebar :: proc(frontend: ^Frontend) {
         },
         backgroundColor = to_clay_color(theme.color_scheme.tab_bar_bg),
     }) {
+        clay.Text("medit", clay.TextConfig({
+            fontId = u16(FontId.Ui),
+            textAlignment = .Center,
+            textColor = {255, 255, 255, 255},
+        }))
         if clay.UI()({id = clay.ID("titlebar_ctrl_buttons"),
             layout = {
                 sizing = {
