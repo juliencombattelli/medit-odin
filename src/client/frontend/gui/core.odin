@@ -102,10 +102,10 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
 }
 
 frontend_update :: proc(frontend: ^Frontend) {
-    wx, wy: c.int;
-    sdl.GetWindowPosition(frontend.window, &wx, &wy);
-    ww, wh: c.int;
-    sdl.GetWindowSize(frontend.window, &ww, &wh);
+    wx, wy: c.int
+    sdl.GetWindowPosition(frontend.window, &wx, &wy)
+    ww, wh: c.int
+    sdl.GetWindowSize(frontend.window, &ww, &wh)
     frontend.window_dimensions = {
         pos = {int(wx), int(wy)},
         size = {int(ww), int(wh)},
@@ -126,7 +126,7 @@ frontend_update :: proc(frontend: ^Frontend) {
 }
 
 frontend_clear :: proc(frontend: ^Frontend) {
-    color := frontend.medit.config.theme.color_scheme.editor_bg;
+    color := frontend.medit.config.theme.color_scheme.editor_bg
     sdl.SetRenderDrawColor(frontend.renderer, color.r, color.g, color.b, color.a)
     sdl.RenderClear(frontend.renderer)
 }
@@ -174,16 +174,16 @@ frontend_get_mouse_state :: proc(frontend: ^Frontend) -> sdl.MouseButtonFlags {
     w := frontend.window_dimensions
     // Use SDL_GetGlobalMouseState as SDL_GetMouseState may not get an up-to-date state when mouse is over custom window
     // decorations on Windows
-    gx, gy: c.float;
-    mouse_buttons := sdl.GetGlobalMouseState(&gx, &gy);
+    gx, gy: c.float
+    mouse_buttons := sdl.GetGlobalMouseState(&gx, &gy)
 
-    mouse_state.cursor_pos.x = int(gx - c.float(w.pos.x));
-    mouse_state.cursor_pos.y = int(gy - c.float(w.pos.y));
+    mouse_state.cursor_pos.x = int(gx - c.float(w.pos.x))
+    mouse_state.cursor_pos.y = int(gy - c.float(w.pos.y))
 
     mouse_state.is_inside_window = ui.contains(
         ui.rectf(f32(w.pos.x), f32(w.pos.y), f32(w.size.x), f32(w.size.y)),
         ui.pointf(gx, gy),
-    );
+    )
 
-    return mouse_buttons;
+    return mouse_buttons
 }

@@ -42,10 +42,10 @@ titlebar_init :: proc(frontend: ^Frontend) {
 
 titlebar_update :: proc(frontend: ^Frontend)
 {
-    titlebar_recalc_button_rects(frontend);
+    titlebar_recalc_button_rects(frontend)
 
     mouse_position := frontend.gui.client_area.mouse.cursor_pos
-    frontend.gui.titlebar.hovered_button = titlebar_button_at(mouse_position, &frontend.gui.titlebar);
+    frontend.gui.titlebar.hovered_button = titlebar_button_at(mouse_position, &frontend.gui.titlebar)
 }
 
 titlebar_recalc_button_rects :: proc(frontend: ^Frontend) {
@@ -58,21 +58,21 @@ titlebar_recalc_button_rects :: proc(frontend: ^Frontend) {
         y = 0,
         w = theme.layout_settings.titlebar_button_width,
         h = theme.layout_settings.titlebar_height,
-    );
+    )
 
     titlebar.maximize_button_rect = ui.rect(
         x = window_width - (theme.layout_settings.titlebar_button_width * 2),
         y = 0,
         w = theme.layout_settings.titlebar_button_width,
         h = theme.layout_settings.titlebar_height,
-    );
+    )
 
     titlebar.close_button_rect = ui.rect(
         x = window_width - (theme.layout_settings.titlebar_button_width * 1),
         y = 0,
         w = theme.layout_settings.titlebar_button_width,
         h = theme.layout_settings.titlebar_height,
-    );
+    )
 }
 
 titlebar_button_at :: proc(
@@ -80,15 +80,15 @@ titlebar_button_at :: proc(
     state: ^TitlebarState
 ) -> TitlebarHoveredButton {
     if (ui.contains(state.minimize_button_rect, point)) {
-        return .Minimize;
+        return .Minimize
     }
     if (ui.contains(state.maximize_button_rect, point)) {
-        return .Maximize;
+        return .Maximize
     }
     if (ui.contains(state.close_button_rect, point)) {
-        return .Close;
+        return .Close
     }
-    return .None;
+    return .None
 }
 
 select_titlebar_ctrl_button_color :: proc(
@@ -98,7 +98,7 @@ select_titlebar_ctrl_button_color :: proc(
 ) -> clay.Color
 {
     if frontend.gui.client_area.mouse.is_inside_window && clay.Hovered() {
-         return to_clay_color(hovered);
+         return to_clay_color(hovered)
     }
     return to_clay_color(inactive)
 }
@@ -203,39 +203,39 @@ _handle_sdl_window_hit_test :: proc "c" (
     area := ui.Point{int(_area.x), int(_area.y)}
 
     w, h: c.int
-    sdl.GetWindowSize(window, &w, &h);
+    sdl.GetWindowSize(window, &w, &h)
 
     width := int(w)
     height := int(h)
 
-    at_left      := area.x < theme.layout_settings.window_resize_border;
-    at_right     := area.x > width - theme.layout_settings.window_resize_border;
-    at_top       := area.y < theme.layout_settings.titlebar_height / 4;
-    at_title_bar := area.y < theme.layout_settings.titlebar_height;
-    at_bottom    := area.y > height - theme.layout_settings.window_resize_border;
+    at_left      := area.x < theme.layout_settings.window_resize_border
+    at_right     := area.x > width - theme.layout_settings.window_resize_border
+    at_top       := area.y < theme.layout_settings.titlebar_height / 4
+    at_title_bar := area.y < theme.layout_settings.titlebar_height
+    at_bottom    := area.y > height - theme.layout_settings.window_resize_border
 
-    hit_test := sdl.HitTestResult.NORMAL;
+    hit_test := sdl.HitTestResult.NORMAL
 
     if (at_top) {
         if (at_left) {
-            hit_test = .RESIZE_TOPLEFT;
+            hit_test = .RESIZE_TOPLEFT
         } else if (at_right) {
-            hit_test = .RESIZE_TOPRIGHT;
+            hit_test = .RESIZE_TOPRIGHT
         } else {
-            hit_test = .RESIZE_TOP;
+            hit_test = .RESIZE_TOP
         }
     } else if (at_bottom) {
         if (at_left) {
-            hit_test = .RESIZE_BOTTOMLEFT;
+            hit_test = .RESIZE_BOTTOMLEFT
         } else if (at_right) {
-            hit_test = .RESIZE_BOTTOMRIGHT;
+            hit_test = .RESIZE_BOTTOMRIGHT
         } else {
-            hit_test = .RESIZE_BOTTOM;
+            hit_test = .RESIZE_BOTTOM
         }
     } else if (at_left) {
-        hit_test = .RESIZE_LEFT;
+        hit_test = .RESIZE_LEFT
     } else if (at_right) {
-        hit_test = .RESIZE_RIGHT;
+        hit_test = .RESIZE_RIGHT
     } else if (at_title_bar) {
         // if (!medit_is_point_in_rect(area, medit->ui.titlebar_state.minimize_button_rect)
         //     && !medit_is_point_in_rect(area, medit->ui.titlebar_state.maximize_button_rect)
@@ -247,5 +247,5 @@ _handle_sdl_window_hit_test :: proc "c" (
 
     // printf("Window hit test: %d\n", hit_test);
 
-    return hit_test;
+    return hit_test
 }
