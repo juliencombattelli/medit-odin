@@ -34,7 +34,7 @@ TitlebarState :: struct {
 
 titlebar_init :: proc(frontend: ^Frontend) {
     when ODIN_OS == .Windows {
-        // TODO
+        titlebar_win32_init(frontend)
     } else {
         sdl.SetWindowHitTest(frontend.window, _handle_sdl_window_hit_test, frontend)
     }
