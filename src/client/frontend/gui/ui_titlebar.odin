@@ -31,6 +31,7 @@ TitlebarState :: struct {
     minimize_button_rect: ui.Rect,
     maximize_button_rect: ui.Rect,
     close_button_rect: ui.Rect,
+    dim: bool,
 }
 
 titlebar_init :: proc(frontend: ^Frontend) {
@@ -105,6 +106,9 @@ select_titlebar_ctrl_button_color :: proc(
 }
 
 layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarHoveredButton) {
+    text_color := frontend.gui.titlebar.dim ? \
+        ui.color_from_u32(0x7F7F7FFF) :
+        frontend.medit.config.theme.color_scheme.editor_fg
     ui_element := new(ui.CustomElementData, context.temp_allocator)
     ui_element.kind = to_ui_custom_element(icon)
     if clay.UI()({
@@ -114,7 +118,7 @@ layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarHoveredButton) {
                 height = clay.SizingFixed(10),
             },
         },
-        backgroundColor = to_clay_color(frontend.medit.config.theme.color_scheme.editor_fg),
+        backgroundColor = to_clay_color(text_color),
         custom = { customData = ui_element },
     }) {}
 }

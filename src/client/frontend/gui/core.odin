@@ -102,6 +102,10 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     case .TEXT_INPUT:
     case .KEYMAP_CHANGED:
     case .MOUSE_WHEEL:
+    case .WINDOW_FOCUS_GAINED:
+        frontend.gui.titlebar.dim = false
+    case .WINDOW_FOCUS_LOST:
+        frontend.gui.titlebar.dim = true
     }
 }
 
