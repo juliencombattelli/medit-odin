@@ -237,12 +237,11 @@ _handle_sdl_window_hit_test :: proc "c" (
     } else if (at_right) {
         hit_test = .RESIZE_RIGHT
     } else if (at_title_bar) {
-        // if (!medit_is_point_in_rect(area, medit->ui.titlebar_state.minimize_button_rect)
-        //     && !medit_is_point_in_rect(area, medit->ui.titlebar_state.maximize_button_rect)
-        //     && !medit_is_point_in_rect(area, medit->ui.titlebar_state.close_button_rect))
-        // {
-            hit_test = .DRAGGABLE;
-        // }
+        at_ctrl_button :=
+            ui.contains(frontend.gui.titlebar.minimize_button_rect, area) ||
+            ui.contains(frontend.gui.titlebar.maximize_button_rect, area) ||
+            ui.contains(frontend.gui.titlebar.close_button_rect, area)
+        if !at_ctrl_button do hit_test = .DRAGGABLE
     }
 
     // printf("Window hit test: %d\n", hit_test);
