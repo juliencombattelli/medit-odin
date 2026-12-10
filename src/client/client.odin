@@ -20,12 +20,14 @@ ColorScheme :: struct {
     scrollbar_thumb_inactive: ui.Color,
     scrollbar_thumb_hovered: ui.Color,
     scrollbar_thumb_active: ui.Color,
+    titlebar_text_fg: ui.Color,
     titlebar_ctrl_button_minimize_inactive: ui.Color,
     titlebar_ctrl_button_minimize_hovered: ui.Color,
     titlebar_ctrl_button_maximize_inactive: ui.Color,
     titlebar_ctrl_button_maximize_hovered: ui.Color,
     titlebar_ctrl_button_close_inactive: ui.Color,
     titlebar_ctrl_button_close_hovered: ui.Color,
+    titlebar_dimming_overlay: ui.Color,
 }
 
 LayoutSettings :: struct {
@@ -88,12 +90,14 @@ default_config :: proc() -> Config {
                 scrollbar_thumb_inactive = ui.color_from_u32(0xFFFFFF1F),
                 scrollbar_thumb_hovered = ui.color_from_u32(0xFFFFFF3F),
                 scrollbar_thumb_active = ui.color_from_u32(0xFFFFFF5F),
+                titlebar_text_fg = ui.color_from_u32(0xD4D4D4FF),
                 titlebar_ctrl_button_minimize_inactive = ui.color_from_u32(0x1F1F1FFF),
                 titlebar_ctrl_button_minimize_hovered = ui.color_from_u32(0x3D3D3DFF),
                 titlebar_ctrl_button_maximize_inactive = ui.color_from_u32(0x1F1F1FFF),
                 titlebar_ctrl_button_maximize_hovered = ui.color_from_u32(0x3D3D3DFF),
                 titlebar_ctrl_button_close_inactive = ui.color_from_u32(0x1F1F1FFF),
                 titlebar_ctrl_button_close_hovered = ui.color_from_u32(0xE81123FF),
+                titlebar_dimming_overlay = ui.color_from_u32(0x18181880),
             },
             layout_settings = {
                 scrollbar_corner_radius = 6,
