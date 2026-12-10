@@ -60,17 +60,64 @@ PROP_VDPI :: sdl_ttf.PROP_FONT_CREATE_VERTICAL_DPI_NUMBER
 DEFAULT_FONT_HDPI :: 96
 DEFAULT_FONT_VDPI :: DEFAULT_FONT_HDPI
 
+FALLBACK_UI_FONT_PATH :: "asset/font/OpenSans-Regular.ttf"
+FALLBACK_EDITOR_FONT_PATH :: "asset/font/Consola.ttf"
+
+font_settings :: proc(
+    frontend:  ^Frontend,
+    font_id:   FontId,
+) -> (
+    font_size:          f32,
+    font_name:          string,
+    font_path:          string,
+    fallback_font_path: string,
+) {
+    switch font_id {
+    case .Ui:
+        font_size = frontend.medit.config.ui_font_size
+        font_name = frontend.medit.config.ui_font_name
+        font_path = frontend.medit.config.ui_font_path
+        fallback_font_path = FALLBACK_UI_FONT_PATH
+    case .Editor:
+        font_size = frontend.medit.config.editor_font_size
+        font_name = frontend.medit.config.editor_font_name
+        font_path = frontend.medit.config.editor_font_path
+        fallback_font_path = FALLBACK_EDITOR_FONT_PATH
+    }
+    return
+}
+
 frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     font := &frontend.fonts[font_id]
+
+    font_size, font_name, font_path, fallback_font_path := font_settings(frontend, font_id)
+
+    if len(font_name) > 0 {
+        path, found := _system_font_path(font_name, context.temp_allocator)
+        if found {
+            font_path = path
+        } else {
+            fmt.eprintfln("Warning: system font '%s' not found", font_name)
+        }
+    }
+
+    if len(font_path) == 0 {
+        fmt.eprintfln(
+            "Warning: no usable font for %v, falling back to %s",
+            font_id,
+            fallback_font_path,
+        )
+        font_path = fallback_font_path
+    }
 
     if font.props == 0 {
         font.props = sdl.CreateProperties()
         ensure(font.props != 0)
     }
 
-    editor_font_path := strings.clone_to_cstring(frontend.medit.config.editor_font_path, context.temp_allocator)
+    editor_font_path := strings.clone_to_cstring(font_path, context.temp_allocator)
     sdl.SetStringProperty(font.props, PROP_NAME, editor_font_path)
-    sdl.SetFloatProperty(font.props, PROP_SIZE, frontend.medit.config.editor_font_size)
+    sdl.SetFloatProperty(font.props, PROP_SIZE, font_size)
     sdl.SetNumberProperty(font.props, PROP_HDPI, DEFAULT_FONT_HDPI)
     sdl.SetNumberProperty(font.props, PROP_VDPI, DEFAULT_FONT_VDPI)
 
@@ -78,15 +125,15 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     if font.main == nil {
         // TODO implement fallback
         fmt.eprintfln(
-            "Failed to load editor font from %s (size %d): %s",
-            editor_font_path,
-            frontend.medit.config.editor_font_size,
+            "Failed to load editor font from \"%s\" (size %f): %s",
+            font_path,
+            font_size,
             sdl.GetError(),
         )
         os.exit(1)
     }
 
-    if !sdl_ttf.FontIsFixedWidth(font.main) {
+    if font_id == .Editor && !sdl_ttf.FontIsFixedWidth(font.main) {
         fmt.eprintfln(
             "Warning: editor font '%s' is not fixed-width\n",
             editor_font_path,
@@ -117,7 +164,7 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
         // "asset/font/NotoColorEmoji-Regular.ttf",
         "asset/font/OpenMoji-color-colr0_svg.ttf",
         // "asset/font/seguiemj.ttf",
-        frontend.medit.config.editor_font_size,
+        font_size,
         width_factor,
     )
     if font.emoji == nil {

@@ -54,7 +54,11 @@ Theme :: struct {
 Config :: struct {
     window_width: int,
     window_height: int,
+    ui_font_size: f32,
+    ui_font_name: string,
+    ui_font_path: string,
     editor_font_size: f32,
+    editor_font_name: string,
     editor_font_path: string,
     theme: Theme,
 }
@@ -69,8 +73,10 @@ default_config :: proc() -> Config {
     return {
         window_width = 800,
         window_height = 600,
+        ui_font_size = 12,
+        ui_font_name = "Segoe UI",
         editor_font_size = 14,
-        editor_font_path = "asset/font/consola.ttf",
+        editor_font_name = "Consolas",
         theme = {
             color_scheme = {
                 editor_fg = ui.color_from_u32(0xD4D4D4FF),
