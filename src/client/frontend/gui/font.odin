@@ -112,7 +112,7 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     ensure(frontend.text_cache[font_id] != nil)
 
     width_factor := 0
-    font.emoji = _load_emoji_font_aligned_to(
+    font.emoji = load_emoji_font_aligned_to(
         font.main,
         // "asset/font/NotoColorEmoji-Regular.ttf",
         "asset/font/OpenMoji-color-colr0_svg.ttf",
@@ -154,9 +154,11 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
 // expected to be brittle. Also, rendered emoji are quite small and might not be
 // properly readable at all...
 
-_FONT_TEST_CHAR_COUNT :: 100
+@(private="file")
+FONT_TEST_CHAR_COUNT :: 100
 
-_EDITOR_FONT_TEST_STRING :: """
+@(private="file")
+EDITOR_FONT_TEST_STRING :: """
     ██████████
     ██████████
     ██████████
@@ -169,8 +171,8 @@ _EDITOR_FONT_TEST_STRING :: """
     ██████████
     """
 
-
-_EMOJI_FONT_TEST_STRING :: """
+@(private="file")
+EMOJI_FONT_TEST_STRING :: """
     😀😀😀😀😀😀😀😀😀😀
     😀😀😀😀😀😀😀😀😀😀
     😀😀😀😀😀😀😀😀😀😀
@@ -183,34 +185,36 @@ _EMOJI_FONT_TEST_STRING :: """
     😀😀😀😀😀😀😀😀😀😀
     """
 
-
-_glyph_width :: proc(font: ^sdl_ttf.Font, s: cstring) -> int {
+@(private="file")
+glyph_width :: proc(font: ^sdl_ttf.Font, s: cstring) -> int {
     w: c.int
     if !sdl_ttf.MeasureString(font, transmute([^]u8)s, 0, 0, &w, nil) {
         fmt.eprintfln("Error: failed to get font metric: %s", sdl.GetError())
         return 0
     }
-    return int(w) / _FONT_TEST_CHAR_COUNT
+    return int(w) / FONT_TEST_CHAR_COUNT
 }
 
-_FORCE_MONOSPACE_FONTS_MAX_ITER :: 128
+@(private="file")
+FORCE_MONOSPACE_FONTS_MAX_ITER :: 128
 
-_load_emoji_font_aligned_to :: proc(
-    font: ^sdl_ttf.Font,
-    path: cstring,
-    size: f32,
-    width_factor: int,
+@(private="file")
+load_emoji_font_aligned_to :: proc(
+    font:           ^sdl_ttf.Font,
+    path:           cstring,
+    size:           f32,
+    width_factor:   int,
 ) -> ^sdl_ttf.Font {
     if width_factor == 0 {
         return sdl_ttf.OpenFont(path, f32(size))
     }
 
-    main_font_w := _glyph_width(font, _EDITOR_FONT_TEST_STRING)
+    main_font_w := glyph_width(font, EDITOR_FONT_TEST_STRING)
 
     factor: f32 = 1.0
-    for iter := _FORCE_MONOSPACE_FONTS_MAX_ITER; iter > 0; iter -= 1 {
+    for iter := FORCE_MONOSPACE_FONTS_MAX_ITER; iter > 0; iter -= 1 {
         emoji_font := sdl_ttf.OpenFont(path, f32(size) * factor)
-        emoji_font_w := _glyph_width(emoji_font, _EMOJI_FONT_TEST_STRING)
+        emoji_font_w := glyph_width(emoji_font, EMOJI_FONT_TEST_STRING)
         if (emoji_font_w > width_factor * main_font_w) {
             factor -= factor / 2.0
         } else if (emoji_font_w < width_factor * main_font_w) {

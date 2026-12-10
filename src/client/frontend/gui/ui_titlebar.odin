@@ -1,9 +1,10 @@
 package gui
 
-import "ext:clay"
 import "core:c"
 
 import sdl "vendor:sdl3"
+
+import "ext:clay"
 
 import "medit:client/ui"
 
@@ -15,43 +16,44 @@ TitlebarHoveredButton :: enum {
     Close,
 }
 
+@(private="file")
 to_ui_custom_element :: proc(button: TitlebarHoveredButton) -> ui.CustomElementKind {
     switch button {
-        case .None: return .Unknown
-        case .Minimize: return .TitlebarButtonMinimize
-        case .Maximize: return .TitlebarButtonMaximize
-        case .Close: return .TitlebarButtonClose
+    case .None:     return .Unknown
+    case .Minimize: return .TitlebarButtonMinimize
+    case .Maximize: return .TitlebarButtonMaximize
+    case .Close:    return .TitlebarButtonClose
     }
     return .Unknown
 }
 
 TitlebarState :: struct {
-    hovered_button: TitlebarHoveredButton,
-    pressed_button: TitlebarHoveredButton,
-    minimize_button_rect: ui.Rect,
-    maximize_button_rect: ui.Rect,
-    close_button_rect: ui.Rect,
-    dim: bool,
+    hovered_button:         TitlebarHoveredButton,
+    pressed_button:         TitlebarHoveredButton,
+    minimize_button_rect:   ui.Rect,
+    maximize_button_rect:   ui.Rect,
+    close_button_rect:      ui.Rect,
+    dimmed:                 bool,
 }
 
 titlebar_init :: proc(frontend: ^Frontend) {
     when ODIN_OS == .Windows {
         titlebar_win32_init(frontend)
     } else {
-        sdl.SetWindowHitTest(frontend.window, _handle_sdl_window_hit_test, frontend)
+        sdl.SetWindowHitTest(frontend.window, handle_sdl_window_hit_test, frontend)
     }
 }
 
-titlebar_update :: proc(frontend: ^Frontend)
-{
+titlebar_update :: proc(frontend: ^Frontend) {
     titlebar_recalc_button_rects(frontend)
 
-    mouse_position := frontend.gui.client_area.mouse.cursor_pos
-    frontend.gui.titlebar.hovered_button = titlebar_button_at(mouse_position, &frontend.gui.titlebar)
+    mouse_position := frontend.client_area.mouse.cursor_pos
+    frontend.titlebar.hovered_button = titlebar_button_at(mouse_position, &frontend.titlebar)
 }
 
+@(private="file")
 titlebar_recalc_button_rects :: proc(frontend: ^Frontend) {
-    titlebar := &frontend.gui.titlebar
+    titlebar := &frontend.titlebar
     theme := &frontend.medit.config.theme
     window_width := frontend.window_dimensions.size.x
 
@@ -77,9 +79,10 @@ titlebar_recalc_button_rects :: proc(frontend: ^Frontend) {
     )
 }
 
+@(private="file")
 titlebar_button_at :: proc(
     point: ui.Point,
-    state: ^TitlebarState
+    state: ^TitlebarState,
 ) -> TitlebarHoveredButton {
     if (ui.contains(state.minimize_button_rect, point)) {
         return .Minimize
@@ -93,20 +96,22 @@ titlebar_button_at :: proc(
     return .None
 }
 
+@(private="file")
 select_titlebar_ctrl_button_color :: proc(
-    frontend: ^Frontend,
-    inactive: ui.Color,
-    hovered: ui.Color,
+    frontend:   ^Frontend,
+    inactive:   ui.Color,
+    hovered:    ui.Color,
 ) -> clay.Color
 {
-    if frontend.gui.client_area.mouse.is_inside_window && clay.Hovered() {
+    if frontend.client_area.mouse.is_inside_window && clay.Hovered() {
          return to_clay_color(hovered)
     }
     return to_clay_color(inactive)
 }
 
+@(private="file")
 layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarHoveredButton) {
-    text_color := frontend.gui.titlebar.dim ? \
+    text_color := frontend.titlebar.dimmed ? \
         ui.color_from_u32(0x7F7F7FFF) :
         frontend.medit.config.theme.color_scheme.editor_fg
     ui_element := new(ui.CustomElementData, context.temp_allocator)
@@ -208,8 +213,8 @@ layout_titlebar :: proc(frontend: ^Frontend) {
     }
 }
 
-@(private = "file")
-_handle_sdl_window_hit_test :: proc "c" (
+@(private="file")
+handle_sdl_window_hit_test :: proc "c" (
     window: ^sdl.Window,
     _area: ^sdl.Point,
     _data: rawptr
@@ -254,13 +259,11 @@ _handle_sdl_window_hit_test :: proc "c" (
         hit_test = .RESIZE_RIGHT
     } else if (at_title_bar) {
         at_ctrl_button :=
-            ui.contains(frontend.gui.titlebar.minimize_button_rect, area) ||
-            ui.contains(frontend.gui.titlebar.maximize_button_rect, area) ||
-            ui.contains(frontend.gui.titlebar.close_button_rect, area)
+            ui.contains(frontend.titlebar.minimize_button_rect, area) ||
+            ui.contains(frontend.titlebar.maximize_button_rect, area) ||
+            ui.contains(frontend.titlebar.close_button_rect, area)
         if !at_ctrl_button do hit_test = .DRAGGABLE
     }
-
-    // printf("Window hit test: %d\n", hit_test);
 
     return hit_test
 }

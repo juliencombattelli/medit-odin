@@ -5,7 +5,7 @@ package term
 import "core:c"
 import "core:sys/posix"
 
-@(private = "file")
+@(private="file")
 g_orig: posix.termios
 
 // Async-signal-safe: only uses write(2) and errno, no locks, allocations or
@@ -26,7 +26,7 @@ _write :: proc "contextless" (data: string) -> (ok: bool) {
 // Self-pipe: the SIGWINCH handler writes to [1] to wake up `_read`, which
 // polls [0] along with stdin. A signal can't get lost between checking for a
 // resize and blocking, whichever thread it is delivered to.
-@(private = "file")
+@(private="file")
 g_winch_pipe: [2]posix.FD = {-1, -1}
 
 // Returns a `ResizeEvent` before pending input, coalescing all resizes since
@@ -75,10 +75,10 @@ foreign libc {
 // The request code depends on the OS:
 // - Linux: 0x5413 on x86, arm, arm64 and riscv (all targets Odin supports)
 // - BSDs and Darwin: _IOR('t', 104, struct winsize)
-@(private = "file")
+@(private="file")
 TIOCGWINSZ :: c.ulong(0x5413 when ODIN_OS == .Linux else 0x40087468)
 
-@(private = "file")
+@(private="file")
 winsize :: struct {
     ws_row, ws_col, ws_xpixel, ws_ypixel: c.ushort,
 }
@@ -133,7 +133,7 @@ _restore_mode :: proc "contextless" () {
 
 // Fatal signals (crashes, Odin traps) and termination requests.
 // SIGKILL/SIGSTOP cannot be caught.
-@(private = "file")
+@(private="file")
 CLEANUP_SIGNALS :: [?]posix.Signal {
     .SIGHUP,
     .SIGINT,
@@ -149,14 +149,14 @@ CLEANUP_SIGNALS :: [?]posix.Signal {
     .SIGSYS,
 }
 
-@(private = "file")
+@(private="file")
 g_prev_actions: [len(CLEANUP_SIGNALS)]posix.sigaction_t
 
 _install_signal_handlers :: proc "contextless" () {
     signals := CLEANUP_SIGNALS
     for sig, i in signals {
         act: posix.sigaction_t
-        act.sa_handler = _signal_handler
+        act.sa_handler = signal_handler
         posix.sigemptyset(&act.sa_mask)
         if posix.sigaction(sig, &act, &g_prev_actions[i]) != .OK do continue
         // Keep ignored signals ignored (e.g. SIGHUP under nohup)
@@ -164,17 +164,17 @@ _install_signal_handlers :: proc "contextless" () {
             posix.sigaction(sig, &g_prev_actions[i], nil)
         }
     }
-    _install_winch_handler()
+    install_window_changed_handler()
 }
 
 // Not in core:sys/posix (only standardized in POSIX.1-2024), but 28 on every
 // supported OS
-@(private = "file")
+@(private="file")
 SIGWINCH :: posix.Signal(28)
 
 // Separate from CLEANUP_SIGNALS: a resize must not restore the terminal.
-@(private = "file")
-_install_winch_handler :: proc "contextless" () {
+@(private="file")
+install_window_changed_handler :: proc "contextless" () {
     // Pipe first, so the handler never writes to an invalid or reused fd
     if posix.pipe(&g_winch_pipe) != .OK {
         g_winch_pipe = {-1, -1} // `_read` then never reports resizes
@@ -188,7 +188,7 @@ _install_winch_handler :: proc "contextless" () {
         posix.fcntl(fd, .SETFD, c.int(posix.FD_CLOEXEC))
     }
     act: posix.sigaction_t
-    act.sa_handler = _winch_handler
+    act.sa_handler = window_changed_handler
     act.sa_flags = {.RESTART}
     posix.sigemptyset(&act.sa_mask)
     posix.sigaction(SIGWINCH, &act, nil)
@@ -196,8 +196,8 @@ _install_winch_handler :: proc "contextless" () {
 
 // Async-signal-safe: only write(2) and errno. If the pipe is full a wakeup is
 // already pending, so dropping the byte is fine.
-@(private = "file")
-_winch_handler :: proc "c" (sig: posix.Signal) {
+@(private="file")
+window_changed_handler :: proc "c" (sig: posix.Signal) {
     saved_errno := posix.errno()
     b: u8 = 1
     posix.write(g_winch_pipe[1], &b, 1)
@@ -207,8 +207,8 @@ _winch_handler :: proc "c" (sig: posix.Signal) {
 // Restores the terminal, reinstates the previous disposition and re-raises,
 // so the process still terminates (or core dumps) as it would have without this
 // handler, or chains to a prior handler.
-@(private = "file")
-_signal_handler :: proc "c" (sig: posix.Signal) {
+@(private="file")
+signal_handler :: proc "c" (sig: posix.Signal) {
     saved_errno := posix.errno()
     deinit()
     signals := CLEANUP_SIGNALS

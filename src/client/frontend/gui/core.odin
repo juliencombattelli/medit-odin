@@ -14,11 +14,6 @@ import "medit:util/perf"
 import "medit:client/ui"
 import "medit:client"
 
-Gui :: struct {
-    client_area: ui.ClientAreaState,
-    titlebar: TitlebarState,
-}
-
 Frontend :: struct {
     medit:              ^client.Medit,
     window:             ^sdl.Window,
@@ -28,8 +23,9 @@ Frontend :: struct {
     text_engine:        ^sdl_ttf.TextEngine,
     text_cache:         [FontId]^sdl_ttf.Text,
     fonts:              [FontId]Font,
-    gui:                Gui,
     window_dimensions:  ui.Rect,
+    client_area:        ui.ClientAreaState,
+    titlebar:           TitlebarState,
     render_commands:    clay.ClayArray(clay.RenderCommand),
 }
 
@@ -71,8 +67,6 @@ frontend_show :: proc(frontend: ^Frontend) -> (ok: bool) {
     return true
 }
 
-WAIT_FOR_EVENT_TIMEOUT_MS :: 100
-
 EventReaction :: enum {
     RequestRender,
 }
@@ -80,6 +74,7 @@ EventReaction :: enum {
 EventReactionSet :: bit_set[EventReaction]
 
 frontend_handle_event :: proc(frontend: ^Frontend) -> EventReactionSet {
+    WAIT_FOR_EVENT_TIMEOUT_MS :: 100
     if sdl.WaitEventTimeout(nil, WAIT_FOR_EVENT_TIMEOUT_MS) {
         perf.counter_frame_begin(&frontend.perf_counter)
         event: sdl.Event
@@ -103,9 +98,9 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     case .KEYMAP_CHANGED:
     case .MOUSE_WHEEL:
     case .WINDOW_FOCUS_GAINED:
-        frontend.gui.titlebar.dim = false
+        frontend.titlebar.dimmed = false
     case .WINDOW_FOCUS_LOST:
-        frontend.gui.titlebar.dim = true
+        frontend.titlebar.dimmed = true
     }
 }
 
@@ -122,9 +117,10 @@ frontend_update :: proc(frontend: ^Frontend) {
     clay.SetLayoutDimensions(ui.to_clay_dimensions(frontend.window_dimensions.size))
 
     mouse_buttons := frontend_get_mouse_state(frontend)
-    cursor_pos := frontend.gui.client_area.mouse.cursor_pos
-    clay.SetPointerState(ui.to_clay_vector2(cursor_pos),
-        frontend.gui.client_area.mouse.buttons[.Left].state >= .Pressed)
+    clay.SetPointerState(
+        position = ui.to_clay_vector2(frontend.client_area.mouse.cursor_pos),
+        pointerDown = frontend.client_area.mouse.buttons[.Left].state >= .Pressed
+    )
 
     titlebar_update(frontend)
 
@@ -141,15 +137,6 @@ frontend_clear :: proc(frontend: ^Frontend) {
 
 frontend_draw_frame :: proc(frontend: ^Frontend) {
     frontend_clay_render_commands(frontend)
-
-    // greeting_text :: "😊 Medit 😊"
-    // frontend_draw_text(
-    //     frontend,
-    //     greeting_text,
-    //     .Editor,
-    //     {0, 0},
-    //     {255, 255, 255, 255},
-    // )
 }
 
 frontend_render_frame :: proc(frontend: ^Frontend) {
@@ -157,12 +144,13 @@ frontend_render_frame :: proc(frontend: ^Frontend) {
     perf.counter_frame_end(&frontend.perf_counter)
 }
 
-frontend_draw_text :: proc(
-    frontend: ^Frontend,
-    text: string,
-    font_id: FontId,
-    position: ui.Point,
-    color: ui.Color,
+// TODO consider removing it and use only clay.Text
+_frontend_draw_text :: proc(
+    frontend:   ^Frontend,
+    text:       string,
+    font_id:    FontId,
+    position:   ui.Point,
+    color:      ui.Color,
 ) {
     if len(text) == 0 do return
     text_cache := frontend.text_cache[font_id]
@@ -178,7 +166,7 @@ frontend_draw_text :: proc(
 }
 
 frontend_get_mouse_state :: proc(frontend: ^Frontend) -> sdl.MouseButtonFlags {
-    mouse_state := &frontend.gui.client_area.mouse
+    mouse_state := &frontend.client_area.mouse
     w := frontend.window_dimensions
     // Use SDL_GetGlobalMouseState as SDL_GetMouseState may not get an up-to-date state when mouse is over custom window
     // decorations on Windows

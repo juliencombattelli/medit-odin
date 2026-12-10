@@ -3,15 +3,15 @@ package term
 
 import "core:sys/windows"
 
-@(private = "file")
+@(private="file")
 g_stdin: windows.HANDLE
-@(private = "file")
+@(private="file")
 g_stdout: windows.HANDLE
-@(private = "file")
+@(private="file")
 g_orig_in_mode: windows.DWORD
-@(private = "file")
+@(private="file")
 g_orig_out_mode: windows.DWORD
-@(private = "file")
+@(private="file")
 g_prev_exception_filter: windows.LPTOP_LEVEL_EXCEPTION_FILTER
 
 // Bypasses core:os, whose Windows write path takes a mutex.
@@ -32,9 +32,9 @@ _write :: proc "contextless" (data: string) -> (ok: bool) {
 
 // ReadFile may return several bytes at once (e.g. a multi-byte character):
 // the extra ones are served from here on the next calls.
-@(private = "file")
+@(private="file")
 g_in_buf: [64]u8
-@(private = "file")
+@(private="file")
 g_in_pos, g_in_len: int
 
 // Returns a `ResizeEvent` for console resize records (ENABLE_WINDOW_INPUT),
@@ -119,15 +119,15 @@ _restore_mode :: proc "contextless" () {
 }
 
 _install_signal_handlers :: proc "contextless" () {
-    windows.SetConsoleCtrlHandler(_console_ctrl_handler, true)
+    windows.SetConsoleCtrlHandler(console_ctrl_handler, true)
     g_prev_exception_filter = windows.SetUnhandledExceptionFilter(
-        _unhandled_exception_filter,
+        unhandled_exception_filter,
     )
 }
 
 // Runs on a separate thread for console close, logoff and shutdown events.
-@(private = "file")
-_console_ctrl_handler :: proc "system" (
+@(private="file")
+console_ctrl_handler :: proc "system" (
     ctrl_type: windows.DWORD,
 ) -> windows.BOOL {
     deinit()
@@ -136,8 +136,8 @@ _console_ctrl_handler :: proc "system" (
 
 // Covers crashes and Odin traps (bounds checks, type assertions) when no
 // debugger is attached.
-@(private = "file")
-_unhandled_exception_filter :: proc "system" (
+@(private="file")
+unhandled_exception_filter :: proc "system" (
     info: ^windows.EXCEPTION_POINTERS,
 ) -> windows.LONG {
     deinit()

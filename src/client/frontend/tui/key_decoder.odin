@@ -4,7 +4,7 @@ import "core:unicode/utf8"
 
 import kb "medit:client/keybind"
 
-@(private = "file")
+@(private="file")
 ESC :: 0x1b
 
 // Terminals send keys as byte sequences (UTF-8 text, control bytes, escape
@@ -16,17 +16,14 @@ KeyDecoder :: struct {
 
 // Feeds one byte from `term.read`. Returns an event once a sequence completes.
 key_decoder_feed :: proc(
-    decoder: ^KeyDecoder,
-    byte: byte,
-) -> (
-    event: kb.Event,
-    ok: bool,
-) {
+    decoder:    ^KeyDecoder,
+    byte:       byte,
+) -> (event: kb.Event, ok: bool) {
     if decoder.len >= len(decoder.buf) do decoder.len = 0 // Garbage, drop the whole buffer
     decoder.buf[decoder.len] = byte
     decoder.len += 1
     consumed: int
-    event, consumed = _translate_sequence(decoder.buf[:decoder.len])
+    event, consumed = translate_sequence(decoder.buf[:decoder.len])
     if consumed == 0 do return {}, false
     copy(decoder.buf[:], decoder.buf[consumed:decoder.len])
     decoder.len -= consumed
@@ -43,7 +40,7 @@ key_decoder_flush :: proc(d: ^KeyDecoder) -> (event: kb.Event, ok: bool) {
         if d.len == 1 {
             event.key = .Escape
         } else {
-            event.key, event.modifiers, _ = _translate_char(d.buf[1:2])
+            event.key, event.modifiers, _ = translate_char(d.buf[1:2])
             event.modifiers += {.Alt}
         }
     }
@@ -52,28 +49,29 @@ key_decoder_flush :: proc(d: ^KeyDecoder) -> (event: kb.Event, ok: bool) {
 
 // Translates the key sequence at the start of `seq`. `consumed` is the number
 // of bytes used, or 0 if `seq` is incomplete and more bytes are needed.
-_translate_sequence :: proc(seq: []byte) -> (event: kb.Event, consumed: int) {
+@(private="file")
+translate_sequence :: proc(seq: []byte) -> (event: kb.Event, consumed: int) {
     if len(seq) == 0 do return
     // Legacy terminal input has no release events, and repeats look like presses
     event.kind = .Press
 
     if seq[0] != ESC || len(seq) == 1 {
         if seq[0] == ESC do return // Escape key or start of a sequence: wait for now
-        event.key, event.modifiers, consumed = _translate_char(seq)
+        event.key, event.modifiers, consumed = translate_char(seq)
         return
     }
 
     switch seq[1] {
     case '[':
-        event.key, event.modifiers, consumed = _translate_csi(seq[2:])
+        event.key, event.modifiers, consumed = translate_csi(seq[2:])
         if consumed > 0 do consumed += 2
     case 'O':
         if len(seq) < 3 do return
-        event.key, event.modifiers = _translate_ss3(seq[2])
+        event.key, event.modifiers = translate_ss3(seq[2])
         consumed = 3
     case:
         // ESC + key is how terminals encode Alt + key
-        event.key, event.modifiers, consumed = _translate_char(seq[1:])
+        event.key, event.modifiers, consumed = translate_char(seq[1:])
         if consumed > 0 {
             event.modifiers += {.Alt}
             consumed += 1
@@ -82,13 +80,13 @@ _translate_sequence :: proc(seq: []byte) -> (event: kb.Event, consumed: int) {
     return
 }
 
-@(private = "file")
-_translate_char :: proc(
-    seq: []byte,
+@(private="file")
+translate_char :: proc(
+    seq:        []byte,
 ) -> (
-    key: kb.Key,
-    mods: kb.KeyMods,
-    consumed: int,
+    key:        kb.Key,
+    mods:       kb.KeyMods,
+    consumed:   int,
 ) {
     b := seq[0]
     // odinfmt: disable
@@ -129,19 +127,19 @@ _translate_char :: proc(
     case '{':           return .LeftBrace, {}, 1
     case '}':           return .RightBrace, {}, 1
     case 0x7f:          return .Backspace, {}, 1
-    case 0x80 ..= 0xff: return _translate_utf8_rune(seq)
+    case 0x80 ..= 0xff: return translate_utf8_rune(seq)
     }
     // odinfmt: enable
     return .Unknown, {}, 1
 }
 
-@(private = "file")
-_translate_utf8_rune :: proc(
-    seq: []byte,
+@(private="file")
+translate_utf8_rune :: proc(
+    seq:        []byte,
 ) -> (
-    key: kb.Key,
-    mods: kb.KeyMods,
-    consumed: int,
+    key:        kb.Key,
+    mods:       kb.KeyMods,
+    consumed:   int,
 ) {
     if !utf8.full_rune(seq) do return .Unknown, {}, 0
     r, size := utf8.decode_rune(seq)
@@ -153,13 +151,13 @@ _translate_utf8_rune :: proc(
 }
 
 // CSI sequences: ESC [ <params> <final>, e.g. "ESC [ 1 ; 5 A" for Ctrl+Up.
-@(private = "file")
-_translate_csi :: proc(
-    seq: []byte,
+@(private="file")
+translate_csi :: proc(
+    seq:        []byte,
 ) -> (
-    key: kb.Key,
-    mods: kb.KeyMods,
-    consumed: int,
+    key:        kb.Key,
+    mods:       kb.KeyMods,
+    consumed:   int,
 ) {
     params: [2]int
     n_params := 0
@@ -173,7 +171,7 @@ _translate_csi :: proc(
         case ';': n_params += 1
         case 0x40 ..= 0x7e:
             consumed = i + 1
-            if params[1] > 1 do mods = _xterm_mods(params[1])
+            if params[1] > 1 do mods = xterm_mods(params[1])
             switch b {
             case 'A': key = .Up
             case 'B': key = .Down
@@ -217,8 +215,8 @@ _translate_csi :: proc(
 
 // SS3 sequences: ESC O <final>, sent for F1-F4 and in application cursor/keypad
 // modes.
-@(private = "file")
-_translate_ss3 :: proc(b: byte) -> (key: kb.Key, mods: kb.KeyMods) {
+@(private="file")
+translate_ss3 :: proc(b: byte) -> (key: kb.Key, mods: kb.KeyMods) {
     // odinfmt: disable
     switch b {
     case 'A':           return .Up, {}
@@ -244,8 +242,8 @@ _translate_ss3 :: proc(b: byte) -> (key: kb.Key, mods: kb.KeyMods) {
 }
 
 // xterm modifier parameter: 1 + (Shift=1 | Alt=2 | Ctrl=4)
-@(private = "file")
-_xterm_mods :: proc(param: int) -> (mods: kb.KeyMods) {
+@(private="file")
+xterm_mods :: proc(param: int) -> (mods: kb.KeyMods) {
     m := param - 1
     if m & 1 != 0 do mods += {.Shift}
     if m & 2 != 0 do mods += {.Alt}

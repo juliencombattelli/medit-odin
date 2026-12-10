@@ -59,9 +59,9 @@ pointf_to_clay_dimensions :: #force_inline proc "contextless" (p: PointF) -> cla
 
 to_clay_dimensions :: proc{point_to_clay_dimensions, pointf_to_clay_dimensions}
 
-@(private = "file")
+@(private="file")
 _rect_contains_point :: #force_inline proc "contextless" (
-    rect: $R,
+    rect:  $R,
     point: $P,
 ) -> bool
     where intrinsics.type_field_type(R, "pos") == P
@@ -73,7 +73,7 @@ _rect_contains_point :: #force_inline proc "contextless" (
            point.y < hi.y
 }
 
-@(private = "file")
+@(private="file")
 _rect_contains_rect :: #force_inline proc "contextless" (
     rect1, rect2: $R,
 ) -> bool {
@@ -86,14 +86,14 @@ _rect_contains_rect :: #force_inline proc "contextless" (
 }
 
 rect_contains_point :: #force_inline proc "contextless" (
-    rect: Rect,
+    rect:  Rect,
     point: Point,
 ) -> bool {
     return _rect_contains_point(rect, point)
 }
 
 rectf_contains_pointf :: #force_inline proc "contextless" (
-    rect: RectF,
+    rect:  RectF,
     point: PointF,
 ) -> bool {
     return _rect_contains_point(rect, point)

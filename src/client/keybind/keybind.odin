@@ -77,11 +77,11 @@ reinit :: proc(keybinds: ^Keybinds) {
 }
 
 bind :: proc(
-    keybinds: ^Keybinds,
-    key: Key,
-    mods: KeyMods,
-    callback: KeyActionProc,
-    userdata: rawptr,
+    keybinds:       ^Keybinds,
+    key:            Key,
+    mods:           KeyMods,
+    callback:       KeyActionProc,
+    userdata:       rawptr,
 ) {
     keybinds.bindings[key][transmute(u8)mods] = {callback, userdata}
 }

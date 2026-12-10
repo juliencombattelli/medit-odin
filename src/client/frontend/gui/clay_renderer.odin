@@ -14,50 +14,6 @@ import "ext:clay"
 
 import "medit:client/ui"
 
-@(private = "file")
-handle_clay_errors :: proc "c" (error_data: clay.ErrorData) {
-    context = runtime.default_context()
-    text := string(error_data.errorText.chars[:error_data.errorText.length])
-    fmt.eprintfln("[clay] %v: %s", error_data.errorType, text)
-}
-
-@(private="file")
-clay_sdl_measure_text :: proc "c" (
-    text: clay.StringSlice,
-    config: ^clay.TextElementConfig,
-    userdata: rawptr
-) -> clay.Dimensions {
-    fonts := cast(^[FontId]Font)userdata;
-    font := &fonts[FontId(config.fontId)];
-
-    sdl_ttf.SetFontSize(font.main, c.float(config.fontSize));
-
-    width: c.int;
-    if (!sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, nil)) {
-        sdl.LogError(c.int(sdl.LogPriority.ERROR), "Failed to measure text: %s", sdl.GetError());
-    }
-
-    // Use the font's line height rather than the string's: SDL_ttf grows the
-    // string height when a glyph overflows the font's ascent/descent (e.g. '█'),
-    // which would make the layout depend on the characters being displayed.
-    return {c.float(width), c.float(sdl_ttf.GetFontHeight(font.main))};
-}
-
-// How far the tallest glyph of `s` rises above the font's ascent, i.e. how much
-// SDL_ttf pushes the baseline down when drawing `s`. Zero for ordinary text.
-@(private="file")
-_text_top_overflow :: proc(font: ^sdl_ttf.Font, s: string) -> f32 {
-    ascent := sdl_ttf.GetFontAscent(font)
-    top := ascent
-    for r in s {
-        glyph_top: c.int
-        if sdl_ttf.GetGlyphMetrics(font, u32(r), nil, nil, nil, &glyph_top, nil) {
-            top = max(top, glyph_top)
-        }
-    }
-    return f32(top - ascent)
-}
-
 frontend_clay_init :: proc(frontend: ^Frontend) {
     width, height: c.int
     sdl.GetWindowSize(frontend.window, &width, &height)
@@ -68,7 +24,7 @@ frontend_clay_init :: proc(frontend: ^Frontend) {
         {handler = handle_clay_errors},
     )
     ensure(clay_context != nil)
-    clay.SetMeasureTextFunction(clay_sdl_measure_text, &frontend.fonts);
+    clay.SetMeasureTextFunction(measure_text, &frontend.fonts);
 }
 
 frontend_clay_render_commands :: proc(frontend: ^Frontend) {
@@ -89,7 +45,7 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
         case .Rectangle:
             config := &rcmd.renderData.rectangle
             if config.cornerRadius.topLeft > 0 {
-                sdl_clay_render_fill_rounded_rect(frontend, rect, config.cornerRadius.topLeft, config.backgroundColor)
+                render_fill_rounded_rect(frontend, rect, config.cornerRadius.topLeft, config.backgroundColor)
             } else {
                 set_draw_color(frontend.renderer, config.backgroundColor)
                 sdl.RenderFillRect(frontend.renderer, &rect)
@@ -107,7 +63,7 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             }
             text := frontend.text_cache[font_id]
             sdl_ttf.SetTextString(text, config.stringContents.chars, c.size_t(config.stringContents.length))
-            text_color := to_fcolor(config.textColor)
+            text_color := to_sdl_fcolor(config.textColor)
             sdl_ttf.SetTextColorFloat(text, text_color.r, text_color.g, text_color.b, text_color.a)
 
             // The box is one font line tall (see clay_sdl_measure_text). Place
@@ -124,7 +80,7 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             // a glyph overflows the ascent: compensate so every string shares the
             // same baseline whatever characters it contains.
             text_str := string(config.stringContents.chars[:config.stringContents.length])
-            top_overflow := _text_top_overflow(font, text_str)
+            top_overflow := text_top_overflow(font, text_str)
 
             sdl_ttf.DrawRendererText(text, rect.x, math.round(baseline - ascent - top_overflow))
         case .Border:
@@ -169,25 +125,25 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             if config.cornerRadius.topLeft > 0 {
                 center_x := rect.x + clamped_radii.topLeft - 1
                 center_y := rect.y + clamped_radii.topLeft - 1
-                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.topLeft,
+                render_arc(frontend, {center_x, center_y}, clamped_radii.topLeft,
                     180.0, 270.0, f32(config.width.top), config.color)
             }
             if config.cornerRadius.topRight > 0 {
                 center_x := rect.x + rect.w - clamped_radii.topRight
                 center_y := rect.y + clamped_radii.topRight - 1
-                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.topRight,
+                render_arc(frontend, {center_x, center_y}, clamped_radii.topRight,
                     270.0, 360.0, f32(config.width.top), config.color)
             }
             if config.cornerRadius.bottomLeft > 0 {
                 center_x := rect.x + clamped_radii.bottomLeft - 1
                 center_y := rect.y + rect.h - clamped_radii.bottomLeft
-                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.bottomLeft,
+                render_arc(frontend, {center_x, center_y}, clamped_radii.bottomLeft,
                     90.0, 180.0, f32(config.width.bottom), config.color)
             }
             if config.cornerRadius.bottomRight > 0 {
                 center_x := rect.x + rect.w - clamped_radii.bottomRight
                 center_y := rect.y + rect.h - clamped_radii.bottomRight
-                sdl_clay_render_arc(frontend, {center_x, center_y}, clamped_radii.bottomRight,
+                render_arc(frontend, {center_x, center_y}, clamped_radii.bottomRight,
                     0.0, 90.0, f32(config.width.bottom), config.color)
             }
         case .ScissorStart:
@@ -208,10 +164,10 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             if config.customData == nil do break
             custom := (^ui.CustomElementData)(config.customData)^
             #partial switch custom.kind {
-                case .Unknown: sdl.Log("Unknown custom render command")
-                case .TitlebarButtonMinimize, .TitlebarButtonMaximize,
-                     .TitlebarButtonRestore, .TitlebarButtonClose:
-                    render_titlebar_icon(frontend.renderer, rect, custom.kind, config.backgroundColor)
+            case .Unknown: sdl.Log("Unknown custom render command")
+            case .TitlebarButtonMinimize, .TitlebarButtonMaximize,
+                    .TitlebarButtonRestore, .TitlebarButtonClose:
+                render_titlebar_icon(frontend.renderer, rect, custom.kind, config.backgroundColor)
             }
         case:
             sdl.Log("Unknown render command type: %d", c.int(rcmd.commandType))
@@ -219,16 +175,78 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
     }
 }
 
-@(private = "file")
-render_titlebar_icon :: proc(r: ^sdl.Renderer, rect: sdl.FRect, icon: ui.CustomElementKind, color: clay.Color) {
+// Not public or in util because floating-point colors should not be widedly used
+// across all the frontend code. It is required only for direct vertices manip.
+@(private="file")
+to_sdl_fcolor :: #force_inline proc "contextless" (color: clay.Color) -> sdl.FColor {
+    // SDL_COLORSPACE_SRGB is the default colorspace used by SDL3, and float values are normalized
+    return sdl.FColor(color / 255)
+}
+
+@(private="file")
+set_draw_color :: proc(renderer: ^sdl.Renderer, color: clay.Color) {
+    sdl.SetRenderDrawColor(renderer, u8(color.r), u8(color.g), u8(color.b), u8(color.a))
+}
+
+@(private="file")
+handle_clay_errors :: proc "c" (error_data: clay.ErrorData) {
+    context = runtime.default_context()
+    text := string(error_data.errorText.chars[:error_data.errorText.length])
+    fmt.eprintfln("[clay] %v: %s", error_data.errorType, text)
+}
+
+@(private="file")
+measure_text :: proc "c" (
+    text:       clay.StringSlice,
+    config:     ^clay.TextElementConfig,
+    userdata:   rawptr
+) -> clay.Dimensions {
+    fonts := cast(^[FontId]Font)userdata;
+    font := &fonts[FontId(config.fontId)];
+
+    sdl_ttf.SetFontSize(font.main, c.float(config.fontSize));
+
+    width: c.int;
+    if (!sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, nil)) {
+        sdl.LogError(c.int(sdl.LogPriority.ERROR), "Failed to measure text: %s", sdl.GetError());
+    }
+
+    // Use the font's line height rather than the string's: SDL_ttf grows the
+    // string height when a glyph overflows the font's ascent/descent (e.g. '█'),
+    // which would make the layout depend on the characters being displayed.
+    return {c.float(width), c.float(sdl_ttf.GetFontHeight(font.main))};
+}
+
+// How far the tallest glyph of `s` rises above the font's ascent, i.e. how much
+// SDL_ttf pushes the baseline down when drawing `s`. Zero for ordinary text.
+@(private="file")
+text_top_overflow :: proc(font: ^sdl_ttf.Font, s: string) -> f32 {
+    ascent := sdl_ttf.GetFontAscent(font)
+    top := ascent
+    for r in s {
+        glyph_top: c.int
+        if sdl_ttf.GetGlyphMetrics(font, u32(r), nil, nil, nil, &glyph_top, nil) {
+            top = max(top, glyph_top)
+        }
+    }
+    return f32(top - ascent)
+}
+
+@(private="file")
+render_titlebar_icon :: proc(
+    r:      ^sdl.Renderer,
+    rect:   sdl.FRect,
+    icon:   ui.CustomElementKind,
+    color:  clay.Color
+) {
     t := max(1, math.floor(rect.w / 10)) // stroke width: 1px at 100% scale
     set_draw_color(r, color)
 
     outline :: proc(r: ^sdl.Renderer, b: sdl.FRect, t: f32) {
         edges := [4]sdl.FRect{
-            {b.x, b.y, b.w, t},                 // top
-            {b.x, b.y + b.h - t, b.w, t},       // bottom
-            {b.x, b.y + t, t, b.h - 2 * t},     // left
+            {b.x, b.y, b.w, t},                       // top
+            {b.x, b.y + b.h - t, b.w, t},             // bottom
+            {b.x, b.y + t, t, b.h - 2 * t},           // left
             {b.x + b.w - t, b.y + t, t, b.h - 2 * t}, // right
         }
         sdl.RenderFillRects(r, &edges[0], 4)
@@ -251,15 +269,20 @@ render_titlebar_icon :: proc(r: ^sdl.Renderer, rect: sdl.FRect, icon: ui.CustomE
         }
         sdl.RenderFillRects(r, &back[0], 2)
     case .TitlebarButtonClose:
-        fc := to_fcolor(color)
-        thick_line(r, {rect.x, rect.y}, {rect.x + rect.w, rect.y + rect.h}, t, fc)
-        thick_line(r, {rect.x + rect.w, rect.y}, {rect.x, rect.y + rect.h}, t, fc)
+        fc := to_sdl_fcolor(color)
+        render_thick_line(r, {rect.x, rect.y}, {rect.x + rect.w, rect.y + rect.h}, t, fc)
+        render_thick_line(r, {rect.x + rect.w, rect.y}, {rect.x, rect.y + rect.h}, t, fc)
     }
 }
 
 // sdl.RenderLine is always 1px, so draw the line as a quad to control its thickness
-@(private = "file")
-thick_line :: proc(r: ^sdl.Renderer, a, b: sdl.FPoint, t: f32, color: sdl.FColor) {
+@(private="file")
+render_thick_line :: proc(
+    r:      ^sdl.Renderer, 
+    a, b:   sdl.FPoint, 
+    t:      f32, 
+    color:  sdl.FColor
+) {
     d := b - a
     n := sdl.FPoint{-d.y, d.x} / math.sqrt(d.x * d.x + d.y * d.y) * (t / 2)
     verts := [4]sdl.Vertex{{a + n, color, {}}, {b + n, color, {}}, {b - n, color, {}}, {a - n, color, {}}}
@@ -271,29 +294,18 @@ thick_line :: proc(r: ^sdl.Renderer, a, b: sdl.FPoint, t: f32, color: sdl.FColor
 // with no AA or low resolution might make it appear as jagged curves)
 NUM_CIRCLE_SEGMENTS :: 16
 
-@(private = "file")
-to_fcolor :: #force_inline proc(color: clay.Color) -> sdl.FColor {
-    return sdl.FColor(color / 255)
-}
-
-@(private = "file")
-set_draw_color :: proc(renderer: ^sdl.Renderer, color: clay.Color) {
-    fcolor := to_fcolor(color)
-    sdl.SetRenderDrawColorFloat(renderer, fcolor.r, fcolor.g, fcolor.b, fcolor.a)
-}
-
 // All rendering is performed by a single SDL call, avoiding multiple
 // RenderRect + plumbing choice for circles.
-@(private = "file")
-sdl_clay_render_fill_rounded_rect :: proc(
-    frontend: ^Frontend,
-    rect: sdl.FRect,
-    corner_radius: f32,
-    clay_color: clay.Color,
+@(private="file")
+render_fill_rounded_rect :: proc(
+    frontend:       ^Frontend,
+    rect:           sdl.FRect,
+    corner_radius:  f32,
+    clay_color:     clay.Color,
 ) {
     runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 
-    color := to_fcolor(clay_color)
+    color := to_sdl_fcolor(clay_color)
 
     min_radius := min(rect.w, rect.h) / 2.0
     radius := min(corner_radius, min_radius)
@@ -389,10 +401,10 @@ sdl_clay_render_fill_rounded_rect :: proc(
 
 // The arc is rendered in a single SDL call as a ring section, i.e. a triangle
 // strip alternating between outer and inner radius vertices.
-@(private = "file")
-sdl_clay_render_arc :: proc(
-    frontend: ^Frontend,
-    center: sdl.FPoint,
+@(private="file")
+render_arc :: proc(
+    frontend:   ^Frontend,
+    center:     sdl.FPoint,
     radius, start_angle, end_angle, thickness: f32,
     clay_color: clay.Color,
 ) {
@@ -400,7 +412,7 @@ sdl_clay_render_arc :: proc(
 
     runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 
-    color := to_fcolor(clay_color)
+    color := to_sdl_fcolor(clay_color)
 
     rad_start := start_angle * math.RAD_PER_DEG
     rad_end := end_angle * math.RAD_PER_DEG
