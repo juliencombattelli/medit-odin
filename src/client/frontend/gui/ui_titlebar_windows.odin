@@ -84,7 +84,7 @@ custom_wndproc :: proc "system" (
     sdl_wndproc := cast(windows.WNDPROC)windows.GetPropW(hwnd, PROP_MEDIT_WIN32_SDL_WNDPROC)
     frontend := cast(^Frontend)windows.GetPropW(hwnd, PROP_MEDIT_WIN32_FRONTEND)
     theme := &frontend.medit.config.theme
-    titlebar := &frontend.gui.titlebar
+    titlebar := &frontend.titlebar
 
     switch msg {
     case windows.WM_NCCALCSIZE:
