@@ -25,6 +25,37 @@ MatchKind :: enum c.int {
     Scan,
 }
 
+Type :: enum c.int {
+    Unknown = -1,
+    Void,
+    Integer,
+    Double,
+    String,
+    Bool,
+    Matrix,
+    CharSet,
+    FTFace,
+    LangSet,
+    Range,
+}
+
+ValueBinding :: enum c.int {
+    Weak,
+    Strong,
+    Same,
+}
+
+Value :: struct {
+    type: Type,
+    u:    struct #raw_union {
+        s:   cstring, // owned by the pattern: do not free
+        i:   c.int,
+        b:   Bool,
+        d:   f64,
+        ptr: rawptr,
+    },
+}
+
 // Opaque handles
 Pattern :: struct {}
 Config :: struct {}
@@ -45,6 +76,7 @@ foreign lib {
     // Strings returned through `s` are owned by the pattern: do not free.
     PatternGetString :: proc(p: ^Pattern, object: cstring, n: c.int, s: ^cstring) -> Result ---
     PatternGetInteger :: proc(p: ^Pattern, object: cstring, n: c.int, i: ^c.int) -> Result ---
+    PatternGetWithBinding :: proc(p: ^Pattern, object: cstring, id: c.int, v: ^Value, b: ^ValueBinding) -> Result ---
 
     // config == nil means the current configuration.
     ConfigSubstitute :: proc(config: ^Config, p: ^Pattern, kind: MatchKind) -> Bool ---
