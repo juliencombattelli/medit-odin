@@ -99,6 +99,7 @@ font_settings :: proc(
     return
 }
 
+@(private="file")
 load_font :: proc(
     frontend:   ^Frontend,
     font_id:    FontId,

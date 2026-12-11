@@ -9,7 +9,7 @@ _system_font_path :: proc(
     allocator := context.allocator,
 ) -> (
     path:   string,
-    index:  int = 0,
+    index:  int,
     ok:     bool,
 ) {
     subkey := win32.utf8_to_wstring(
@@ -77,17 +77,17 @@ _system_font_path :: proc(
 
                 // User-installed fonts store a full path; system fonts store just the filename
                 if filepath.is_abs(file_val) {
-                    return strings.clone(file_val, allocator), true
+                    return strings.clone(file_val, allocator), 0, true
                 }
                 joined, join_err := filepath.join(
                     {"C:\\Windows\\Fonts", file_val},
                     allocator,
                 )
                 if join_err != nil do continue
-                return joined, true
+                return joined, 0, true
             }
         }
     }
 
-    return "", false
+    return "", 0, false
 }
