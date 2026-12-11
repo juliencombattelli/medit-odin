@@ -3,7 +3,6 @@ package gui
 import "core:c"
 import "core:strings"
 
-
 import fc "ext:fontconfig"
 
 _system_font_path :: proc(
@@ -14,6 +13,9 @@ _system_font_path :: proc(
     index:  int,
     ok:     bool,
 ) {
+    // Without Fontconfig, callers fall back to the bundled fonts
+    if !fc.load() do return
+
     pat := fc.PatternCreate()
     if pat == nil do return
     defer fc.PatternDestroy(pat)
