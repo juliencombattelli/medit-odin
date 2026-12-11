@@ -49,6 +49,23 @@ titlebar_update :: proc(frontend: ^Frontend) {
 
     mouse_position := frontend.client_area.mouse.cursor_pos
     frontend.titlebar.hovered_button = titlebar_button_at(mouse_position, &frontend.titlebar)
+
+    // Apply titlebar control buttons actions
+    if frontend.client_area.mouse.buttons[.Left].state == .ReleasedThisFrame {
+        if (frontend.titlebar.hovered_button == .Minimize) {
+            sdl.MinimizeWindow(frontend.window);
+        }
+        if (frontend.titlebar.hovered_button == .Maximize) {
+            if .MAXIMIZED in sdl.GetWindowFlags(frontend.window) {
+                sdl.RestoreWindow(frontend.window)
+            } else {
+                sdl.MaximizeWindow(frontend.window)
+            }
+        }
+        if frontend.titlebar.hovered_button == .Close {
+            frontend.medit.running = false
+        }
+    }
 }
 
 @(private="file")

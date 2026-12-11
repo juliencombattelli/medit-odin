@@ -139,6 +139,8 @@ MouseButtonKind :: enum {
     Side2,
 }
 
+MouseButtons :: bit_set[MouseButtonKind]
+
 MouseButtonData :: struct {
     state:        MouseButtonState,
     click_origin: Point,
@@ -149,6 +151,60 @@ MouseState :: struct {
     scroll_delta:     [2]f32,
     buttons:          [MouseButtonKind]MouseButtonData,
     is_inside_window: bool,
+}
+
+@(private="file")
+set_mouse_button_state :: proc(
+    button: ^MouseButtonData,
+    pressed_this_frame: bool,
+    pointer_pos: Point,
+) {
+    if pressed_this_frame {
+        if button.state == .PresedThisFrame {
+            button.state = .Pressed
+        } else if button.state != .Pressed {
+            button.state = .PresedThisFrame
+            button.click_origin = pointer_pos
+        }
+    } else {
+        if button.state == .ReleasedThisFrame {
+            button.state = .Released
+            button.click_origin = {}
+        } else if button.state != .Released {
+            button.state = .ReleasedThisFrame;
+        }
+    }
+}
+
+mouse_state_reset :: proc(mouse_state: ^MouseState) {
+    mouse_state.scroll_delta = {}
+}
+
+mouse_state_update :: proc(mouse_state: ^MouseState, buttons: MouseButtons) {
+    set_mouse_button_state(
+        &mouse_state.buttons[.Left],
+        .Left in buttons,
+        mouse_state.cursor_pos);
+
+    set_mouse_button_state(
+        &mouse_state.buttons[.Middle],
+        .Middle in buttons,
+        mouse_state.cursor_pos);
+
+    set_mouse_button_state(
+        &mouse_state.buttons[.Right],
+        .Right in buttons,
+        mouse_state.cursor_pos);
+
+    set_mouse_button_state(
+        &mouse_state.buttons[.Side1],
+        .Side1 in buttons,
+        mouse_state.cursor_pos);
+
+    set_mouse_button_state(
+        &mouse_state.buttons[.Side2],
+        .Side2 in buttons,
+        mouse_state.cursor_pos);
 }
 
 DragState :: struct {

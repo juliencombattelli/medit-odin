@@ -35,3 +35,17 @@ sdl_ensure :: proc(
     }
     return result
 }
+
+@(rodata, private="file")
+SDL_TO_UI_MOUSE_BUTTON := [sdl.MouseButtonFlag]ui.MouseButtonKind{
+    .LEFT   = .Left,
+    .MIDDLE = .Middle,
+    .RIGHT  = .Right,
+    .X1     = .Side1,
+    .X2     = .Side2,
+}
+
+sdl_to_ui_mouse_buttons :: proc(flags: sdl.MouseButtonFlags) -> (buttons: ui.MouseButtons) {
+    for flag in flags do buttons += {SDL_TO_UI_MOUSE_BUTTON[flag]}
+    return
+}

@@ -105,22 +105,9 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
 }
 
 frontend_update :: proc(frontend: ^Frontend) {
-    wx, wy: c.int
-    sdl.GetWindowPosition(frontend.window, &wx, &wy)
-    ww, wh: c.int
-    sdl.GetWindowSize(frontend.window, &ww, &wh)
-    frontend.window_dimensions = {
-        pos = {int(wx), int(wy)},
-        size = {int(ww), int(wh)},
-    }
+    frontend_update_window_dimensions(frontend)
 
-    clay.SetLayoutDimensions(ui.to_clay_dimensions(frontend.window_dimensions.size))
-
-    mouse_buttons := frontend_get_mouse_state(frontend)
-    clay.SetPointerState(
-        position = ui.to_clay_vector2(frontend.client_area.mouse.cursor_pos),
-        pointerDown = frontend.client_area.mouse.buttons[.Left].state >= .Pressed
-    )
+    frontend_update_mouse_state(frontend)
 
     titlebar_update(frontend)
 
@@ -165,7 +152,7 @@ _frontend_draw_text :: proc(
     )
 }
 
-frontend_get_mouse_state :: proc(frontend: ^Frontend) -> sdl.MouseButtonFlags {
+frontend_get_mouse_state :: proc(frontend: ^Frontend) -> ui.MouseButtons {
     mouse_state := &frontend.client_area.mouse
     w := frontend.window_dimensions
     // Use SDL_GetGlobalMouseState as SDL_GetMouseState may not get an up-to-date state when mouse is over custom window
@@ -181,7 +168,28 @@ frontend_get_mouse_state :: proc(frontend: ^Frontend) -> sdl.MouseButtonFlags {
         ui.pointf(gx, gy),
     )
 
-    return mouse_buttons
+    return sdl_to_ui_mouse_buttons(mouse_buttons)
+}
+
+frontend_update_window_dimensions :: proc(frontend: ^Frontend) {
+    wx, wy: c.int
+    sdl.GetWindowPosition(frontend.window, &wx, &wy)
+    ww, wh: c.int
+    sdl.GetWindowSize(frontend.window, &ww, &wh)
+    frontend.window_dimensions = {
+        pos = {int(wx), int(wy)},
+        size = {int(ww), int(wh)},
+    }
+    clay.SetLayoutDimensions(ui.to_clay_dimensions(frontend.window_dimensions.size))
+}
+
+frontend_update_mouse_state :: proc(frontend: ^Frontend) {
+    buttons := frontend_get_mouse_state(frontend)
+    ui.mouse_state_update(&frontend.client_area.mouse, buttons)
+    clay.SetPointerState(
+        position = ui.to_clay_vector2(frontend.client_area.mouse.cursor_pos),
+        pointerDown = frontend.client_area.mouse.buttons[.Left].state >= .Pressed
+    )
 }
 
 disable_borderless_window_on_wsl_with_x11 :: proc(window_flags: ^sdl.WindowFlags) {
