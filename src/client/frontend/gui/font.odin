@@ -13,6 +13,17 @@ FontId :: enum {
     Editor,
 }
 
+font_id_to_string :: proc(font_id: FontId) -> string {
+    s: string
+    switch font_id {
+    case .Ui:
+        s = "UI"
+    case .Editor:
+        s = "editor"
+    }
+    return s
+}
+
 Font :: struct {
     props:                 sdl.PropertiesID,
     main:                  ^sdl_ttf.Font,
@@ -55,6 +66,7 @@ PROP_NAME :: sdl_ttf.PROP_FONT_CREATE_FILENAME_STRING
 PROP_SIZE :: sdl_ttf.PROP_FONT_CREATE_SIZE_FLOAT
 PROP_HDPI :: sdl_ttf.PROP_FONT_CREATE_HORIZONTAL_DPI_NUMBER
 PROP_VDPI :: sdl_ttf.PROP_FONT_CREATE_VERTICAL_DPI_NUMBER
+PROP_FACE :: sdl_ttf.PROP_FONT_CREATE_FACE_NUMBER
 
 // TODO should be stored in config?
 DEFAULT_FONT_HDPI :: 96
@@ -87,28 +99,14 @@ font_settings :: proc(
     return
 }
 
-frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
+load_font :: proc(
+    frontend:   ^Frontend,
+    font_id:    FontId,
+    font_path:  string,
+    font_size:  f32,
+    font_face:  int,
+) -> (ok: bool) {
     font := &frontend.fonts[font_id]
-
-    font_size, font_name, font_path, fallback_font_path := font_settings(frontend, font_id)
-
-    if len(font_name) > 0 {
-        path, found := _system_font_path(font_name, context.temp_allocator)
-        if found {
-            font_path = path
-        } else {
-            fmt.eprintfln("Warning: system font '%s' not found", font_name)
-        }
-    }
-
-    if len(font_path) == 0 {
-        fmt.eprintfln(
-            "Warning: no usable font for %v, falling back to %s",
-            font_id,
-            fallback_font_path,
-        )
-        font_path = fallback_font_path
-    }
 
     if font.props == 0 {
         font.props = sdl.CreateProperties()
@@ -117,26 +115,19 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
 
     editor_font_path := strings.clone_to_cstring(font_path, context.temp_allocator)
     sdl.SetStringProperty(font.props, PROP_NAME, editor_font_path)
-    sdl.SetFloatProperty(font.props, PROP_SIZE, font_size)
+    sdl.SetFloatProperty( font.props, PROP_SIZE, font_size)
     sdl.SetNumberProperty(font.props, PROP_HDPI, DEFAULT_FONT_HDPI)
     sdl.SetNumberProperty(font.props, PROP_VDPI, DEFAULT_FONT_VDPI)
+    sdl.SetNumberProperty(font.props, PROP_FACE, sdl.Sint64(font_face))
 
     font.main = sdl_ttf.OpenFontWithProperties(font.props)
     if font.main == nil {
-        // TODO implement fallback
-        fmt.eprintfln(
-            "Failed to load editor font from \"%s\" (size %f): %s",
-            font_path,
-            font_size,
-            sdl.GetError(),
-        )
-        os.exit(1)
+        return false
     }
 
     if font_id == .Editor && !sdl_ttf.FontIsFixedWidth(font.main) {
-        fmt.eprintfln(
-            "Warning: editor font '%s' is not fixed-width\n",
-            editor_font_path,
+        fmt.eprintfln("Warning: %s font '%s' is not fixed-width",
+            font_id_to_string(font_id), editor_font_path,
         )
     }
 
@@ -168,15 +159,60 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
         width_factor,
     )
     if font.emoji == nil {
-        fmt.eprintfln(
-            "Warning: failed to load fallback emoji font: %s",
-            sdl.GetError(),
+        fmt.eprintfln("Warning: failed to load %s emoji font: %s",
+            font_id_to_string(font_id), sdl.GetError(),
         )
     } else if !sdl_ttf.AddFallbackFont(font.main, font.emoji) {
-        fmt.eprintfln(
-            "Warning: failed to add fallback emoji font: %s",
-            sdl.GetError(),
+        fmt.eprintfln("Warning: failed to add %s emoji font: %s",
+            font_id_to_string(font_id), sdl.GetError(),
         )
+    }
+
+    return true
+}
+
+frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
+    font := &frontend.fonts[font_id]
+
+    font_size, font_name, font_path, fallback_font_path := font_settings(frontend, font_id)
+    font_face_index := 0
+
+    if len(font_name) > 0 {
+        path, index, found := _system_font_path(font_name, context.temp_allocator)
+        fmt.eprintfln("Debug: %s _system_font_path: got '%s', %d, %v",
+            font_id_to_string(font_id), path, index, found,
+        )
+        if found {
+            font_path = path
+            font_face_index = index
+        } else {
+            fmt.eprintfln("Warning: system %s font '%s' not found",
+                font_id_to_string(font_id), font_name,
+            )
+        }
+    }
+
+    if len(font_path) == 0 {
+        fmt.eprintfln("Warning: no usable %s font, falling back to %s",
+            font_id_to_string(font_id), fallback_font_path,
+        )
+        font_path = fallback_font_path
+    }
+
+    ok := load_font(frontend, font_id, font_path, font_size, font_face_index)
+    if !ok {
+        fmt.eprintfln(
+            "Warning: failed to load %s font from path '%s' (size %f): %s. Using fallback.",
+            font_id_to_string(font_id), font_path, font_size, sdl.GetError(),
+        )
+        ok := load_font(frontend, font_id, fallback_font_path, font_size, 0)
+        if ! ok {
+            fmt.eprintfln(
+                "Warning: failed to load fallback %s font from path '%s' (size %f): %s. Exiting.",
+                font_id_to_string(font_id), fallback_font_path, font_size, sdl.GetError(),
+            )
+            os.exit(1)
+        }
     }
 }
 

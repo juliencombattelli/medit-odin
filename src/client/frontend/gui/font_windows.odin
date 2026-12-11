@@ -5,11 +5,12 @@ import "core:strings"
 import win32 "core:sys/windows"
 
 _system_font_path :: proc(
-    name:  string,
+    name: string,
     allocator := context.allocator,
 ) -> (
-    path:  string,
-    found: bool
+    path:   string,
+    index:  int = 0,
+    ok:     bool,
 ) {
     subkey := win32.utf8_to_wstring(
         "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts",
