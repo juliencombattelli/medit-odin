@@ -297,6 +297,9 @@ handle_sdl_window_hit_test :: proc "c" (
     frontend := cast(^Frontend)_data
     theme := &frontend.medit.config.theme
     area := ui.Point{int(_area.x), int(_area.y)}
+    window_flags := sdl.GetWindowFlags(window)
+
+    if .FULLSCREEN in window_flags do return .NORMAL
 
     w, h: c.int
     sdl.GetWindowSize(window, &w, &h)
@@ -312,32 +315,36 @@ handle_sdl_window_hit_test :: proc "c" (
 
     hit_test := sdl.HitTestResult.NORMAL
 
-    if (at_top) {
-        if (at_left) {
-            hit_test = .RESIZE_TOPLEFT
+    if .MAXIMIZED not_in window_flags {
+        if (at_top) {
+            if (at_left) {
+                hit_test = .RESIZE_TOPLEFT
+            } else if (at_right) {
+                hit_test = .RESIZE_TOPRIGHT
+            } else {
+                hit_test = .RESIZE_TOP
+            }
+        } else if (at_bottom) {
+            if (at_left) {
+                hit_test = .RESIZE_BOTTOMLEFT
+            } else if (at_right) {
+                hit_test = .RESIZE_BOTTOMRIGHT
+            } else {
+                hit_test = .RESIZE_BOTTOM
+            }
+        } else if (at_left) {
+            hit_test = .RESIZE_LEFT
         } else if (at_right) {
-            hit_test = .RESIZE_TOPRIGHT
-        } else {
-            hit_test = .RESIZE_TOP
+            hit_test = .RESIZE_RIGHT
         }
-    } else if (at_bottom) {
-        if (at_left) {
-            hit_test = .RESIZE_BOTTOMLEFT
-        } else if (at_right) {
-            hit_test = .RESIZE_BOTTOMRIGHT
-        } else {
-            hit_test = .RESIZE_BOTTOM
-        }
-    } else if (at_left) {
-        hit_test = .RESIZE_LEFT
-    } else if (at_right) {
-        hit_test = .RESIZE_RIGHT
-    } else if (at_title_bar) {
-        at_ctrl_button :=
-            ui.contains(frontend.titlebar.minimize_button_rect, area) ||
-            ui.contains(frontend.titlebar.maximize_button_rect, area) ||
-            ui.contains(frontend.titlebar.close_button_rect, area)
-        if !at_ctrl_button do hit_test = .DRAGGABLE
+    }
+
+    at_ctrl_button :=
+        ui.contains(frontend.titlebar.minimize_button_rect, area) ||
+        ui.contains(frontend.titlebar.maximize_button_rect, area) ||
+        ui.contains(frontend.titlebar.close_button_rect, area)
+    if at_title_bar && !at_ctrl_button && hit_test == .NORMAL {
+        hit_test = .DRAGGABLE
     }
 
     return hit_test

@@ -100,12 +100,15 @@ custom_wndproc :: proc "system" (
             return 0
         }
     case windows.WM_NCHITTEST:
+        window_flags := sdl.GetWindowFlags(frontend.window)
+        if .FULLSCREEN in window_flags do return windows.HTCLIENT
         point := win32_screen_to_client(hwnd, windows.GET_X_LPARAM(lparam), windows.GET_Y_LPARAM(lparam))
         hit := windows.DefWindowProcW(hwnd, msg, wparam, lparam)
         if hit != windows.HTCLIENT do return hit
         // The default hit testing done by DefWindowProc never returns HTTOP* when the mouse is in the top border
-        // due to the custom WM_NCCALCSIZE calculation
-        if (point.y < theme.layout_settings.window_resize_border) {
+        // due to the custom WM_NCCALCSIZE calculation. A maximized window has no resize border.
+        maximized := windows.IsZoomed(hwnd) == windows.TRUE
+        if !maximized && point.y < theme.layout_settings.window_resize_border {
             rect: windows.RECT
             windows.GetClientRect(hwnd, &rect)
             if point.x < theme.layout_settings.window_resize_border do return windows.HTTOPLEFT
