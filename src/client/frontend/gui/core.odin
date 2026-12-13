@@ -168,10 +168,20 @@ frontend_get_mouse_state :: proc(frontend: ^Frontend) -> ui.MouseButtons {
     mouse_state.cursor_pos.x = int(gx - c.float(w.pos.x))
     mouse_state.cursor_pos.y = int(gy - c.float(w.pos.y))
 
-    mouse_state.is_inside_window = ui.contains(
-        ui.rectf(f32(w.pos.x), f32(w.pos.y), f32(w.size.x), f32(w.size.y)),
-        ui.pointf(gx, gy),
-    )
+    // Whether the pointer is over the window, titlebar included:
+    // - Windows: SDL loses mouse focus over the titlebar, since the hit test makes it a non-client area,
+    //   so compare the global position against the window rect instead.
+    // - Linux: the hit test leaves the titlebar in the client area, so SDL's mouse focus follows the
+    //   enter/leave events. The global position can't be used: on X11 SDL caches it and it can still be
+    //   inside the window when the leave event arrives, and on Wayland there is no global position.
+    when ODIN_OS == .Windows {
+        mouse_state.is_inside_window = ui.contains(
+            ui.rectf(f32(w.pos.x), f32(w.pos.y), f32(w.size.x), f32(w.size.y)),
+            ui.pointf(gx, gy),
+        )
+    } else {
+        mouse_state.is_inside_window = sdl.GetMouseFocus() == frontend.window
+    }
 
     return sdl_to_ui_mouse_buttons(mouse_buttons)
 }
