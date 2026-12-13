@@ -111,9 +111,13 @@ frontend_update :: proc(frontend: ^Frontend) {
 
     titlebar_update(frontend)
 
+    clear(&frontend.titlebar.regions)
+
     clay.BeginLayout()
     layout_titlebar(frontend)
     frontend.render_commands = clay.EndLayout()
+
+    titlebar_resolve_regions_rect(frontend)
 }
 
 frontend_clear :: proc(frontend: ^Frontend) {

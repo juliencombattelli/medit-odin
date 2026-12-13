@@ -63,15 +63,15 @@ wake_sdl_event_loop :: proc "contextless" () {
 }
 
 @(private="file")
-hit_test_to_titlebar_button :: proc "contextless" (
+hit_test_to_titlebar_region :: proc "contextless" (
     hit: windows.WPARAM,
-) -> TitlebarHoveredButton {
+) -> (TitlebarRegionKind, bool) {
     switch hit {
-    case windows.HTMINBUTTON: return .Minimize
-    case windows.HTMAXBUTTON: return .Maximize
-    case windows.HTCLOSE: return .Close
+    case windows.HTMINBUTTON: return .Minimize, true
+    case windows.HTMAXBUTTON: return .Maximize, true
+    case windows.HTCLOSE: return .Close, true
     }
-    return .None
+    return {}, false
 }
 
 @(private="file")
@@ -115,9 +115,14 @@ custom_wndproc :: proc "system" (
             if int(rect.right) - point.x < theme.layout_settings.window_resize_border do return windows.HTTOPRIGHT
             return windows.HTTOP
         }
-        if ui.contains(titlebar.maximize_button_rect, point) do return windows.HTMAXBUTTON
-        if ui.contains(titlebar.minimize_button_rect, point) do return windows.HTMINBUTTON
-        if ui.contains(titlebar.close_button_rect, point) do return windows.HTCLOSE
+        if region, hit := titlebar_region_at(titlebar, point); hit {
+            switch region {
+            case .Minimize:    return windows.HTMINBUTTON
+            case .Maximize:    return windows.HTMAXBUTTON // keeps snap layouts working
+            case .Close:       return windows.HTCLOSE
+            case .Interactive: return windows.HTCLIENT
+            }
+        }
         if point.y >= 0 && point.y < theme.layout_settings.titlebar_height do return windows.HTCAPTION
         return windows.HTCLIENT
     case windows.WM_NCMOUSEMOVE:
@@ -131,25 +136,24 @@ custom_wndproc :: proc "system" (
         windows.TrackMouseEvent(&tracking)
         wake_sdl_event_loop()
     case windows.WM_NCMOUSELEAVE:
-        titlebar.pressed_button = .None
+        titlebar.pressed_region = nil
         wake_sdl_event_loop()
     case windows.WM_NCLBUTTONDOWN, windows.WM_NCLBUTTONDBLCLK:
         // Handle clicks on our custom caption buttons ourselves instead of DefWindowProc.
         // Left to DefWindowProc, a caption hit-test (HTMIN/HTMAX/HTCLOSE) starts a modal button-tracking loop that
         // freezes our main loop and only fires WM_SYSCOMMAND if the button is released inside the button rect
         // computed by Windows for a standard frame, which does not match our custom button rects.
-        if button := hit_test_to_titlebar_button(wparam); button != .None {
-            titlebar.pressed_button = button
+        if region, hit := hit_test_to_titlebar_region(wparam); hit {
+            titlebar.pressed_region = region
             wake_sdl_event_loop()
             return 0
         }
     case windows.WM_NCLBUTTONUP:
-        if button := hit_test_to_titlebar_button(wparam); button != .None {
-            pressed := titlebar.pressed_button
-            titlebar.pressed_button = .None
-            if pressed == button {
-                switch button {
-                case .None:
+        if region, hit := hit_test_to_titlebar_region(wparam); hit {
+            pressed := titlebar.pressed_region
+            titlebar.pressed_region = nil
+            if pressed == region {
+                switch region {
                 case .Minimize:
                     windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, windows.SC_MINIMIZE, 0)
                 case .Maximize:
@@ -157,12 +161,13 @@ custom_wndproc :: proc "system" (
                     windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, command, 0)
                 case .Close:
                     windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, windows.SC_CLOSE, 0)
+                case .Interactive:
                 }
             }
             wake_sdl_event_loop()
             return 0
         }
-        titlebar.pressed_button = .None
+        titlebar.pressed_region = nil
     }
 
     return windows.CallWindowProcW(sdl_wndproc, hwnd, msg, wparam, lparam)
