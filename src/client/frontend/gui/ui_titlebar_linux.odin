@@ -49,9 +49,14 @@ POINTER_LEAVE_EDGE_MARGIN :: 4
 
 titlebar_platform_handle_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     #partial switch event.type {
-    case .WINDOW_HIT_TEST:    titlebar_on_hit_test_event(frontend, event.window.timestamp)
-    case .WINDOW_MOUSE_LEAVE: if frontend.titlebar.is_wayland do titlebar_on_pointer_leave(frontend, event.window.timestamp)
-    case .MOUSE_BUTTON_DOWN:  titlebar_on_mouse_button_down(frontend, &event.button)
+    case .WINDOW_HIT_TEST:
+        titlebar_on_hit_test_event(frontend, event.window.timestamp)
+    case .WINDOW_MOUSE_LEAVE:
+        if frontend.titlebar.is_wayland {
+            titlebar_on_pointer_leave(frontend, event.window.timestamp)
+        }
+    case .MOUSE_BUTTON_DOWN:
+        titlebar_on_mouse_button_down(frontend, &event.button)
     }
 }
 
