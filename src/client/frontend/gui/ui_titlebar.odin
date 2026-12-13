@@ -1,10 +1,5 @@
 package gui
 
-import "base:runtime"
-
-import "core:c"
-import "core:fmt"
-
 import sdl "vendor:sdl3"
 
 import "ext:clay"
@@ -40,6 +35,8 @@ TitlebarState :: struct {
     regions:        [dynamic]TitlebarRegion,
     hovered_region: Maybe(TitlebarRegionKind),
     dimmed:         bool,
+
+    using platform: TitlebarPlatformState,
 }
 
 titlebar_mark_region :: proc(
@@ -75,11 +72,11 @@ titlebar_region_at :: proc "contextless" (
 }
 
 titlebar_init :: proc(frontend: ^Frontend) {
-    when ODIN_OS == .Windows {
-        titlebar_win32_init(frontend)
-    } else {
-        sdl.SetWindowHitTest(frontend.window, handle_sdl_window_hit_test, frontend)
-    }
+    titlebar_platform_init(frontend)
+}
+
+titlebar_handle_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
+    titlebar_platform_handle_event(frontend, event)
 }
 
 titlebar_update :: proc(frontend: ^Frontend) {
@@ -95,11 +92,7 @@ titlebar_update :: proc(frontend: ^Frontend) {
             sdl.MinimizeWindow(frontend.window);
         }
         if (frontend.titlebar.hovered_region == .Maximize) {
-            if .MAXIMIZED in sdl.GetWindowFlags(frontend.window) {
-                sdl.RestoreWindow(frontend.window)
-            } else {
-                sdl.MaximizeWindow(frontend.window)
-            }
+            titlebar_toggle_maximize(frontend)
         }
         if frontend.titlebar.hovered_region == .Close {
             frontend.medit.running = false
@@ -289,65 +282,10 @@ layout_titlebar :: proc(frontend: ^Frontend) {
     }
 }
 
-@(private="file")
-handle_sdl_window_hit_test :: proc "c" (
-    window: ^sdl.Window,
-    _area: ^sdl.Point,
-    _data: rawptr
-) -> sdl.HitTestResult {
-    frontend := cast(^Frontend)_data
-    theme := &frontend.medit.config.theme
-    area := ui.Point{int(_area.x), int(_area.y)}
-    window_flags := sdl.GetWindowFlags(window)
-
-    if .FULLSCREEN in window_flags do return .NORMAL
-
-    w, h: c.int
-    sdl.GetWindowSize(window, &w, &h)
-
-    width := int(w)
-    height := int(h)
-
-    at_left      := area.x < theme.layout_settings.window_resize_border
-    at_right     := area.x > width - theme.layout_settings.window_resize_border
-    at_top       := area.y < theme.layout_settings.titlebar_height / 4
-    at_title_bar := area.y < theme.layout_settings.titlebar_height
-    at_bottom    := area.y > height - theme.layout_settings.window_resize_border
-
-    hit_test := sdl.HitTestResult.NORMAL
-
-    if .MAXIMIZED not_in window_flags {
-        if (at_top) {
-            if (at_left) {
-                hit_test = .RESIZE_TOPLEFT
-            } else if (at_right) {
-                hit_test = .RESIZE_TOPRIGHT
-            } else {
-                hit_test = .RESIZE_TOP
-            }
-        } else if (at_bottom) {
-            if (at_left) {
-                hit_test = .RESIZE_BOTTOMLEFT
-            } else if (at_right) {
-                hit_test = .RESIZE_BOTTOMRIGHT
-            } else {
-                hit_test = .RESIZE_BOTTOM
-            }
-        } else if (at_left) {
-            hit_test = .RESIZE_LEFT
-        } else if (at_right) {
-            hit_test = .RESIZE_RIGHT
-        }
+titlebar_toggle_maximize :: proc(frontend: ^Frontend) {
+    if .MAXIMIZED in sdl.GetWindowFlags(frontend.window) {
+        sdl.RestoreWindow(frontend.window)
+    } else {
+        sdl.MaximizeWindow(frontend.window)
     }
-
-    if at_title_bar {
-        context = runtime.default_context()
-        reg, hit := titlebar_region_at(&frontend.titlebar, area)
-        fmt.printfln("region hit? %v : %v", hit, reg)
-        if !hit {
-            hit_test = .DRAGGABLE
-        }
-    }
-
-    return hit_test
 }

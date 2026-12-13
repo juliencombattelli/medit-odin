@@ -1,5 +1,23 @@
 package gui
 
+// Custom titlebar, Windows implementation.
+//
+// The window keeps its native frame but its non-client area is shrunk to nothing (WM_NCCALCSIZE), so our
+// titlebar is drawn in the client area. Then the window procedure answers WM_NCHITTEST itself: Windows
+// sees the drawn titlebar as a real caption (HTCAPTION) with real caption buttons (HTMINBUTTON,
+// HTMAXBUTTON, HTCLOSE) and resize borders (HTTOP*), and provides the native behaviors for them: drag,
+// double-click to maximize, Aero Snap, the snap layouts flyout when hovering the maximize button, etc.
+//
+// Why SDL's own features aren't enough:
+// - SDL_SetWindowHitTest can only report draggable, resizable or normal areas. It can't report caption
+//   buttons, so Windows 11 snap layouts can't be shown for our maximize button.
+// - A borderless SDL window loses parts of the native frame look, so the rounded corners are requested
+//   back from DWM.
+// - SDL doesn't expose the non-client messages. They're needed to keep the hover state of the caption
+//   buttons up to date (WM_NCMOUSEMOVE/WM_NCMOUSELEAVE) and to keep DefWindowProc from running its modal
+//   caption button tracking loop, which would freeze our main loop (WM_NCLBUTTON*). This is done by
+//   subclassing SDL's window procedure (custom_wndproc), which forwards everything else to SDL.
+
 import "base:runtime"
 import "core:fmt"
 import "core:sys/windows"
@@ -9,7 +27,9 @@ import sdl "vendor:sdl3"
 import "medit:client"
 import "medit:client/ui"
 
-titlebar_win32_init :: proc(frontend: ^Frontend) -> bool {
+TitlebarPlatformState :: struct {}
+
+titlebar_platform_init :: proc(frontend: ^Frontend) -> bool {
     hwnd := cast(windows.HWND)sdl.GetPointerProperty(
         sdl.GetWindowProperties(frontend.window),
         sdl.PROP_WINDOW_WIN32_HWND_POINTER,
@@ -39,6 +59,10 @@ titlebar_win32_init :: proc(frontend: ^Frontend) -> bool {
     )
 
     return true
+}
+
+titlebar_platform_handle_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
+    // Nothing to do: titlebar events are handled by the window procedure (see custom_wndproc)
 }
 
 PROP_MEDIT_WIN32_SDL_WNDPROC :: "medit.win32.sdl_wndproc"

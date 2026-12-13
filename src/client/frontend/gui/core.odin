@@ -102,6 +102,7 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     case .WINDOW_FOCUS_LOST:
         frontend.titlebar.dimmed = true
     }
+    titlebar_handle_event(frontend, event)
 }
 
 frontend_update :: proc(frontend: ^Frontend) {
