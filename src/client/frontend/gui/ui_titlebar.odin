@@ -112,6 +112,9 @@ layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarRegionKind) {
     text_color := frontend.medit.config.theme.color_scheme.editor_fg
     ui_element := new(ui.CustomElementData, context.temp_allocator)
     ui_element.kind = to_ui_custom_element(icon)
+    if ui_element.kind == .TitlebarButtonMaximize && .MAXIMIZED in sdl.GetWindowFlags(frontend.window) {
+        ui_element.kind = .TitlebarButtonRestore
+    }
     if clay.UI()({
         layout = {
             sizing = {
