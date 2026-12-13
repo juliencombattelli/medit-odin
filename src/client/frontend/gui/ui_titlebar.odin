@@ -1,5 +1,7 @@
 package gui
 
+import "core:c"
+
 import sdl "vendor:sdl3"
 
 import "ext:clay"
@@ -69,6 +71,70 @@ titlebar_region_at :: proc "contextless" (
         if ui.contains(r.rect, p) do return r.kind, true
     }
     return {}, false
+}
+
+// What a point of the window is over. Each platform maps it to its own hit test values.
+WindowHit :: enum {
+    Client,  // window content, the titlebar's interactive elements included
+    Caption, // titlebar background, which moves the window
+    Minimize,
+    Maximize,
+    Close,
+    ResizeTopLeft,
+    ResizeTop,
+    ResizeTopRight,
+    ResizeRight,
+    ResizeBottomRight,
+    ResizeBottom,
+    ResizeBottomLeft,
+    ResizeLeft,
+}
+
+// `native_side_borders`: whether the left, right and bottom resize borders are provided by the native frame,
+// outside the window's client area (Windows), instead of being inside it (Linux, where the window is borderless).
+// The top border is always inside, as the titlebar replaces the native one.
+window_hit_test :: proc "contextless" (frontend: ^Frontend, p: ui.Point, native_side_borders: bool) -> WindowHit {
+    layout := &frontend.medit.config.theme.layout_settings
+    window_flags := sdl.GetWindowFlags(frontend.window)
+
+    if .FULLSCREEN in window_flags do return .Client
+
+    // Resize borders take priority over the titlebar. A maximized window has none.
+    if .MAXIMIZED not_in window_flags {
+        w, h: c.int
+        sdl.GetWindowSize(frontend.window, &w, &h)
+        border := layout.window_resize_border
+        at_left   := p.x < border
+        at_right  := p.x > int(w) - border
+        at_top    := p.y < border
+        at_bottom := p.y > int(h) - border
+
+        if at_top {
+            if at_left do return .ResizeTopLeft
+            if at_right do return .ResizeTopRight
+            return .ResizeTop
+        }
+        if !native_side_borders {
+            if at_bottom {
+                if at_left do return .ResizeBottomLeft
+                if at_right do return .ResizeBottomRight
+                return .ResizeBottom
+            }
+            if at_left do return .ResizeLeft
+            if at_right do return .ResizeRight
+        }
+    }
+
+    if region, is_region := titlebar_region_at(&frontend.titlebar, p); is_region {
+        switch region {
+        case .Interactive: return .Client
+        case .Minimize:    return .Minimize
+        case .Maximize:    return .Maximize
+        case .Close:       return .Close
+        }
+    }
+    if p.y >= 0 && p.y < layout.titlebar_height do return .Caption
+    return .Client
 }
 
 titlebar_init :: proc(frontend: ^Frontend) {

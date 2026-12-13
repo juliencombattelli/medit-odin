@@ -98,6 +98,23 @@ hit_test_to_titlebar_region :: proc "contextless" (
     return {}, false
 }
 
+@(private="file", rodata)
+HIT_TEST_RESULTS := [WindowHit]windows.LRESULT{
+    .Client            = windows.HTCLIENT,
+    .Caption           = windows.HTCAPTION,
+    .Minimize          = windows.HTMINBUTTON,
+    .Maximize          = windows.HTMAXBUTTON,
+    .Close             = windows.HTCLOSE,
+    .ResizeTopLeft     = windows.HTTOPLEFT,
+    .ResizeTop         = windows.HTTOP,
+    .ResizeTopRight    = windows.HTTOPRIGHT,
+    .ResizeRight       = windows.HTRIGHT,
+    .ResizeBottomRight = windows.HTBOTTOMRIGHT,
+    .ResizeBottom      = windows.HTBOTTOM,
+    .ResizeBottomLeft  = windows.HTBOTTOMLEFT,
+    .ResizeLeft        = windows.HTLEFT,
+}
+
 @(private="file")
 custom_wndproc :: proc "system" (
     hwnd:   windows.HWND,
@@ -107,8 +124,6 @@ custom_wndproc :: proc "system" (
 ) -> windows.LRESULT {
     sdl_wndproc := cast(windows.WNDPROC)windows.GetPropW(hwnd, PROP_MEDIT_WIN32_SDL_WNDPROC)
     frontend := cast(^Frontend)windows.GetPropW(hwnd, PROP_MEDIT_WIN32_FRONTEND)
-    theme := &frontend.medit.config.theme
-    titlebar := &frontend.titlebar
 
     switch msg {
     case windows.WM_NCCALCSIZE:
@@ -126,29 +141,12 @@ custom_wndproc :: proc "system" (
     case windows.WM_NCHITTEST:
         window_flags := sdl.GetWindowFlags(frontend.window)
         if .FULLSCREEN in window_flags do return windows.HTCLIENT
-        point := win32_screen_to_client(hwnd, windows.GET_X_LPARAM(lparam), windows.GET_Y_LPARAM(lparam))
+        // DefWindowProc handles the native side and bottom borders, outside the client area. It never returns
+        // HTTOP* as the custom WM_NCCALCSIZE calculation removed the top one: window_hit_test provides it.
         hit := windows.DefWindowProcW(hwnd, msg, wparam, lparam)
         if hit != windows.HTCLIENT do return hit
-        // The default hit testing done by DefWindowProc never returns HTTOP* when the mouse is in the top border
-        // due to the custom WM_NCCALCSIZE calculation. A maximized window has no resize border.
-        maximized := windows.IsZoomed(hwnd) == windows.TRUE
-        if !maximized && point.y < theme.layout_settings.window_resize_border {
-            rect: windows.RECT
-            windows.GetClientRect(hwnd, &rect)
-            if point.x < theme.layout_settings.window_resize_border do return windows.HTTOPLEFT
-            if int(rect.right) - point.x < theme.layout_settings.window_resize_border do return windows.HTTOPRIGHT
-            return windows.HTTOP
-        }
-        if region, hit := titlebar_region_at(titlebar, point); hit {
-            switch region {
-            case .Minimize:    return windows.HTMINBUTTON
-            case .Maximize:    return windows.HTMAXBUTTON // keeps snap layouts working
-            case .Close:       return windows.HTCLOSE
-            case .Interactive: return windows.HTCLIENT
-            }
-        }
-        if point.y >= 0 && point.y < theme.layout_settings.titlebar_height do return windows.HTCAPTION
-        return windows.HTCLIENT
+        point := win32_screen_to_client(hwnd, windows.GET_X_LPARAM(lparam), windows.GET_Y_LPARAM(lparam))
+        return HIT_TEST_RESULTS[window_hit_test(frontend, point, native_side_borders = true)]
     case windows.WM_NCMOUSEMOVE:
         // Windows sends WM_NCMOUSELEAVE only after TrackMouseEvent requests it. The request is consumed when
         // the message fires, so request it again from non-client motion to clear the hover without waiting for another render.

@@ -69,14 +69,6 @@ titlebar_is_double_click :: proc "contextless" (t: ^TitlebarState, timestamp_ns:
         abs(pos.y - t.last_drag_press_pos.y) <= DOUBLE_CLICK_RADIUS
 }
 
-// Whether `pos` is in the titlebar but not on an interactive element
-@(private="file")
-titlebar_is_drag_area :: proc "contextless" (frontend: ^Frontend, pos: ui.Point) -> bool {
-    if pos.y >= frontend.medit.config.theme.layout_settings.titlebar_height do return false
-    _, is_region := titlebar_region_at(&frontend.titlebar, pos)
-    return !is_region
-}
-
 @(private="file")
 titlebar_on_hit_test_event :: proc(frontend: ^Frontend, timestamp_ns: u64) {
     t := &frontend.titlebar
@@ -104,7 +96,7 @@ titlebar_on_mouse_button_down :: proc(frontend: ^Frontend, event: ^sdl.MouseButt
     t := &frontend.titlebar
     switch event.button {
     case sdl.BUTTON_LEFT:
-        if !titlebar_is_drag_area(frontend, pos) do return
+        if window_hit_test(frontend, pos, native_side_borders = false) != .Caption do return
         if titlebar_is_double_click(t, event.timestamp, pos) {
             titlebar_toggle_maximize(frontend)
         }
@@ -129,6 +121,23 @@ titlebar_on_pointer_leave :: proc(frontend: ^Frontend, timestamp_ns: u64) {
     }
 }
 
+@(private="file", rodata)
+HIT_TEST_RESULTS := [WindowHit]sdl.HitTestResult{
+    .Client            = .NORMAL,
+    .Caption           = .DRAGGABLE,
+    .Minimize          = .NORMAL,
+    .Maximize          = .NORMAL,
+    .Close             = .NORMAL,
+    .ResizeTopLeft     = .RESIZE_TOPLEFT,
+    .ResizeTop         = .RESIZE_TOP,
+    .ResizeTopRight    = .RESIZE_TOPRIGHT,
+    .ResizeRight       = .RESIZE_RIGHT,
+    .ResizeBottomRight = .RESIZE_BOTTOMRIGHT,
+    .ResizeBottom      = .RESIZE_BOTTOM,
+    .ResizeBottomLeft  = .RESIZE_BOTTOMLEFT,
+    .ResizeLeft        = .RESIZE_LEFT,
+}
+
 @(private="file")
 handle_sdl_window_hit_test :: proc "c" (
     window: ^sdl.Window,
@@ -136,59 +145,17 @@ handle_sdl_window_hit_test :: proc "c" (
     _data: rawptr
 ) -> sdl.HitTestResult {
     frontend := cast(^Frontend)_data
-    theme := &frontend.medit.config.theme
     area := ui.Point{int(_area.x), int(_area.y)}
-    window_flags := sdl.GetWindowFlags(window)
 
-    if .FULLSCREEN in window_flags do return .NORMAL
+    hit_test := HIT_TEST_RESULTS[window_hit_test(frontend, area, native_side_borders = false)]
 
-    w, h: c.int
-    sdl.GetWindowSize(window, &w, &h)
-
-    width := int(w)
-    height := int(h)
-
-    at_left      := area.x < theme.layout_settings.window_resize_border
-    at_right     := area.x > width - theme.layout_settings.window_resize_border
-    at_top       := area.y < theme.layout_settings.titlebar_height / 4
-    at_bottom    := area.y > height - theme.layout_settings.window_resize_border
-
-    hit_test := sdl.HitTestResult.NORMAL
-
-    if .MAXIMIZED not_in window_flags {
-        if (at_top) {
-            if (at_left) {
-                hit_test = .RESIZE_TOPLEFT
-            } else if (at_right) {
-                hit_test = .RESIZE_TOPRIGHT
-            } else {
-                hit_test = .RESIZE_TOP
-            }
-        } else if (at_bottom) {
-            if (at_left) {
-                hit_test = .RESIZE_BOTTOMLEFT
-            } else if (at_right) {
-                hit_test = .RESIZE_BOTTOMRIGHT
-            } else {
-                hit_test = .RESIZE_BOTTOM
-            }
-        } else if (at_left) {
-            hit_test = .RESIZE_LEFT
-        } else if (at_right) {
-            hit_test = .RESIZE_RIGHT
-        }
-    }
-
-    if titlebar_is_drag_area(frontend, area) {
-        hit_test = .DRAGGABLE
-        // Report NORMAL while a double-click is possible, so the second click doesn't start a move:
-        // - X11: a WM move started by it keeps the pointer grabbed once maximized.
-        // - Wayland: a restore during a move makes the compositor place the window under the pointer
-        //   instead of where it was before maximizing.
-        // SDL reuses this result on press, and the click then arrives as a regular button press.
-        if titlebar_is_double_click(&frontend.titlebar, sdl.GetTicksNS(), area) {
-            hit_test = .NORMAL
-        }
+    // Report NORMAL while a double-click is possible, so the second click doesn't start a move:
+    // - X11: a WM move started by it keeps the pointer grabbed once maximized.
+    // - Wayland: a restore during a move makes the compositor place the window under the pointer
+    //   instead of where it was before maximizing.
+    // SDL reuses this result on press, and the click then arrives as a regular button press.
+    if hit_test == .DRAGGABLE && titlebar_is_double_click(&frontend.titlebar, sdl.GetTicksNS(), area) {
+        hit_test = .NORMAL
     }
 
     frontend.titlebar.last_hit_test = hit_test
