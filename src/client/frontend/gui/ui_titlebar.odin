@@ -1,9 +1,6 @@
 package gui
 
-import "base:runtime"
-
 import "core:c"
-import "core:fmt"
 
 import sdl "vendor:sdl3"
 
@@ -39,7 +36,12 @@ TitlebarRegion :: struct {
 TitlebarState :: struct {
     regions:        [dynamic]TitlebarRegion,
     hovered_region: Maybe(TitlebarRegionKind),
+    pressed_region: Maybe(TitlebarRegionKind),
     dimmed:         bool,
+
+    // A press in the drag area becomes a window move once the pointer travels far enough
+    drag_pending:   bool,
+    drag_origin:    ui.Point,
 }
 
 titlebar_mark_region :: proc(
@@ -77,9 +79,13 @@ titlebar_region_at :: proc "contextless" (
 titlebar_init :: proc(frontend: ^Frontend) {
     when ODIN_OS == .Windows {
         titlebar_win32_init(frontend)
-    } else {
-        sdl.SetWindowHitTest(frontend.window, handle_sdl_window_hit_test, frontend)
+    } else when ODIN_OS == .Linux {
+        titlebar_linux_init(frontend)
     }
+}
+
+titlebar_deinit :: proc(frontend: ^Frontend) {
+    when ODIN_OS == .Linux do titlebar_linux_deinit()
 }
 
 titlebar_update :: proc(frontend: ^Frontend) {
@@ -89,20 +95,21 @@ titlebar_update :: proc(frontend: ^Frontend) {
         frontend.titlebar.hovered_region = region
     }
 
-    // Apply titlebar control buttons actions
-    if frontend.client_area.mouse.buttons[.Left].state == .ReleasedThisFrame {
-        if (frontend.titlebar.hovered_region == .Minimize) {
-            sdl.MinimizeWindow(frontend.window);
-        }
-        if (frontend.titlebar.hovered_region == .Maximize) {
-            if .MAXIMIZED in sdl.GetWindowFlags(frontend.window) {
-                sdl.RestoreWindow(frontend.window)
-            } else {
-                sdl.MaximizeWindow(frontend.window)
-            }
-        }
-        if frontend.titlebar.hovered_region == .Close {
-            frontend.medit.running = false
+    // A button acts when pressed and released on it, not when a drag that started elsewhere (e.g. a window move,
+    // during which the layout can be stale) ends over it
+    t := &frontend.titlebar
+    #partial switch frontend.client_area.mouse.buttons[.Left].state {
+    case .PresedThisFrame:
+        t.pressed_region = t.hovered_region
+    case .ReleasedThisFrame:
+        pressed, was_pressed := t.pressed_region.?
+        hovered, is_hovered := t.hovered_region.?
+        t.pressed_region = nil
+        if !was_pressed || !is_hovered || pressed != hovered do break
+        #partial switch hovered {
+        case .Minimize: sdl.MinimizeWindow(frontend.window)
+        case .Maximize: titlebar_toggle_maximize(frontend)
+        case .Close:    frontend.medit.running = false
         }
     }
 }
@@ -289,65 +296,55 @@ layout_titlebar :: proc(frontend: ^Frontend) {
     }
 }
 
+titlebar_toggle_maximize :: proc "contextless" (frontend: ^Frontend) {
+    if .MAXIMIZED in sdl.GetWindowFlags(frontend.window) {
+        sdl.RestoreWindow(frontend.window)
+    } else {
+        sdl.MaximizeWindow(frontend.window)
+    }
+}
+
+// Whether `pos` is in the titlebar but not on an interactive element
+titlebar_is_drag_area :: proc "contextless" (frontend: ^Frontend, pos: ui.Point) -> bool {
+    if pos.y >= frontend.medit.config.theme.layout_settings.titlebar_height do return false
+    _, is_region := titlebar_region_at(&frontend.titlebar, pos)
+    return !is_region
+}
+
+// Distance the pointer must travel with the button held before a press in the drag area moves the window
 @(private="file")
-handle_sdl_window_hit_test :: proc "c" (
-    window: ^sdl.Window,
-    _area: ^sdl.Point,
-    _data: rawptr
-) -> sdl.HitTestResult {
-    frontend := cast(^Frontend)_data
-    theme := &frontend.medit.config.theme
-    area := ui.Point{int(_area.x), int(_area.y)}
-    window_flags := sdl.GetWindowFlags(window)
+DRAG_THRESHOLD :: 4
 
-    if .FULLSCREEN in window_flags do return .NORMAL
-
-    w, h: c.int
-    sdl.GetWindowSize(window, &w, &h)
-
-    width := int(w)
-    height := int(h)
-
-    at_left      := area.x < theme.layout_settings.window_resize_border
-    at_right     := area.x > width - theme.layout_settings.window_resize_border
-    at_top       := area.y < theme.layout_settings.titlebar_height / 4
-    at_title_bar := area.y < theme.layout_settings.titlebar_height
-    at_bottom    := area.y > height - theme.layout_settings.window_resize_border
-
-    hit_test := sdl.HitTestResult.NORMAL
-
-    if .MAXIMIZED not_in window_flags {
-        if (at_top) {
-            if (at_left) {
-                hit_test = .RESIZE_TOPLEFT
-            } else if (at_right) {
-                hit_test = .RESIZE_TOPRIGHT
-            } else {
-                hit_test = .RESIZE_TOP
+// Handles presses in the drag area that SDL delivers as regular mouse events (on Windows they never reach SDL,
+// the titlebar is handled natively through WM_NCHITTEST)
+titlebar_handle_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
+    when ODIN_OS != .Windows {
+        t := &frontend.titlebar
+        #partial switch event.type {
+        case .MOUSE_BUTTON_DOWN:
+            pos := ui.Point{int(event.button.x), int(event.button.y)}
+            if !titlebar_is_drag_area(frontend, pos) do break
+            switch event.button.button {
+            case sdl.BUTTON_LEFT:
+                if event.button.clicks % 2 == 0 {
+                    titlebar_toggle_maximize(frontend)
+                    t.drag_pending = false
+                } else {
+                    t.drag_pending = true
+                    t.drag_origin = pos
+                }
+            case sdl.BUTTON_RIGHT:
+                sdl.ShowWindowSystemMenu(frontend.window, c.int(event.button.x), c.int(event.button.y))
             }
-        } else if (at_bottom) {
-            if (at_left) {
-                hit_test = .RESIZE_BOTTOMLEFT
-            } else if (at_right) {
-                hit_test = .RESIZE_BOTTOMRIGHT
-            } else {
-                hit_test = .RESIZE_BOTTOM
+        case .MOUSE_BUTTON_UP:
+            if event.button.button == sdl.BUTTON_LEFT do t.drag_pending = false
+        case .MOUSE_MOTION:
+            if !t.drag_pending do break
+            pos := ui.Point{int(event.motion.x), int(event.motion.y)}
+            if abs(pos.x - t.drag_origin.x) > DRAG_THRESHOLD || abs(pos.y - t.drag_origin.y) > DRAG_THRESHOLD {
+                t.drag_pending = false
+                titlebar_linux_begin_move(frontend)
             }
-        } else if (at_left) {
-            hit_test = .RESIZE_LEFT
-        } else if (at_right) {
-            hit_test = .RESIZE_RIGHT
         }
     }
-
-    if at_title_bar {
-        context = runtime.default_context()
-        reg, hit := titlebar_region_at(&frontend.titlebar, area)
-        fmt.printfln("region hit? %v : %v", hit, reg)
-        if !hit {
-            hit_test = .DRAGGABLE
-        }
-    }
-
-    return hit_test
 }

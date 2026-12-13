@@ -57,6 +57,7 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 }
 
 frontend_destroy :: proc(frontend: ^Frontend) {
+    titlebar_deinit(frontend)
     sdl.DestroyRenderer(frontend.renderer)
     sdl.DestroyWindow(frontend.window)
     sdl.Quit()
@@ -102,6 +103,7 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     case .WINDOW_FOCUS_LOST:
         frontend.titlebar.dimmed = true
     }
+    titlebar_handle_event(frontend, event)
 }
 
 frontend_update :: proc(frontend: ^Frontend) {
