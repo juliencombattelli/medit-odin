@@ -136,38 +136,17 @@ custom_wndproc :: proc "system" (
         windows.TrackMouseEvent(&tracking)
         wake_sdl_event_loop()
     case windows.WM_NCMOUSELEAVE:
-        titlebar.pressed_region = nil
         wake_sdl_event_loop()
-    case windows.WM_NCLBUTTONDOWN, windows.WM_NCLBUTTONDBLCLK:
-        // Handle clicks on our custom caption buttons ourselves instead of DefWindowProc.
-        // Left to DefWindowProc, a caption hit-test (HTMIN/HTMAX/HTCLOSE) starts a modal button-tracking loop that
-        // freezes our main loop and only fires WM_SYSCOMMAND if the button is released inside the button rect
-        // computed by Windows for a standard frame, which does not match our custom button rects.
-        if region, hit := hit_test_to_titlebar_region(wparam); hit {
-            titlebar.pressed_region = region
+    case windows.WM_NCLBUTTONDOWN, windows.WM_NCLBUTTONDBLCLK, windows.WM_NCLBUTTONUP:
+        // Swallow clicks on our custom caption buttons so DefWindowProc never sees them.
+        // On button down, DefWindowProc would start a modal button-tracking loop for HTMIN/HTMAX/HTCLOSE that freezes our
+        // main loop, and would only fire WM_SYSCOMMAND if the button is released inside the button rect Windows computes
+        // for a standard frame, which does not match ours. Button up is swallowed too, as DefWindowProc never saw the down.
+        // The button actions are applied by titlebar_update from the hovered region and the global mouse state.
+        if _, hit := hit_test_to_titlebar_region(wparam); hit {
             wake_sdl_event_loop()
             return 0
         }
-    case windows.WM_NCLBUTTONUP:
-        if region, hit := hit_test_to_titlebar_region(wparam); hit {
-            pressed := titlebar.pressed_region
-            titlebar.pressed_region = nil
-            if pressed == region {
-                switch region {
-                case .Minimize:
-                    windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, windows.SC_MINIMIZE, 0)
-                case .Maximize:
-                    command: windows.WPARAM = windows.IsZoomed(hwnd) ? windows.SC_RESTORE : windows.SC_MAXIMIZE
-                    windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, command, 0)
-                case .Close:
-                    windows.PostMessageW(hwnd, windows.WM_SYSCOMMAND, windows.SC_CLOSE, 0)
-                case .Interactive:
-                }
-            }
-            wake_sdl_event_loop()
-            return 0
-        }
-        titlebar.pressed_region = nil
     }
 
     return windows.CallWindowProcW(sdl_wndproc, hwnd, msg, wparam, lparam)

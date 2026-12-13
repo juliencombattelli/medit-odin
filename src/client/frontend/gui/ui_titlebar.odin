@@ -39,7 +39,6 @@ TitlebarRegion :: struct {
 TitlebarState :: struct {
     regions:        [dynamic]TitlebarRegion,
     hovered_region: Maybe(TitlebarRegionKind),
-    pressed_region: Maybe(TitlebarRegionKind), // TODO should not be needed
     dimmed:         bool,
 }
 
