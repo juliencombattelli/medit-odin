@@ -91,16 +91,28 @@ titlebar_on_hit_test_event :: proc(frontend: ^Frontend, timestamp_ns: u64) {
     t.last_drag_press_pos = t.last_hit_pos
 }
 
-// Second click of a titlebar double-click, delivered as a regular button press because the hit test
-// reported NORMAL for it
+// Titlebar presses that reach the application:
+// - Left, in the drag area: second click of a titlebar double-click, delivered as a regular button press
+//   because the hit test reported NORMAL for it.
+// - Right, anywhere in the titlebar (buttons and menus included, like native titlebars): shows the window
+//   manager's window menu. The hit test only applies to the left button, so the compositor doesn't take
+//   this press. It is shown on press, like native titlebars, and while the press is the latest input
+//   event, as Wayland requires.
 @(private="file")
 titlebar_on_mouse_button_down :: proc(frontend: ^Frontend, event: ^sdl.MouseButtonEvent) {
-    if event.button != sdl.BUTTON_LEFT do return
     pos := ui.Point{int(event.x), int(event.y)}
-    if !titlebar_is_drag_area(frontend, pos) do return
     t := &frontend.titlebar
-    if titlebar_is_double_click(t, event.timestamp, pos) {
-        titlebar_toggle_maximize(frontend)
+    switch event.button {
+    case sdl.BUTTON_LEFT:
+        if !titlebar_is_drag_area(frontend, pos) do return
+        if titlebar_is_double_click(t, event.timestamp, pos) {
+            titlebar_toggle_maximize(frontend)
+        }
+    case sdl.BUTTON_RIGHT:
+        if pos.y >= frontend.medit.config.theme.layout_settings.titlebar_height do return
+        sdl.ShowWindowSystemMenu(frontend.window, c.int(pos.x), c.int(pos.y))
+    case:
+        return
     }
     t.last_drag_press_ns = 0
 }

@@ -10,3 +10,5 @@
 - [ ] Some monospace fonts are not reported as fixed-width for multi-cells chars
     `isFixedPitch` can be set to false in that case (like NotoSansMono)
     Comparing two basic short and long chars like `l` and `M` could be good enough
+- [ ] Ensure the system menu is showing when right-clicking the titlebar on
+    Windows (it is not working on wine currently...)
