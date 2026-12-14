@@ -98,11 +98,11 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             if config.width.left > 0 {
                 starting_y := rect.y + clamped_radii.topLeft
                 length := rect.h - clamped_radii.topLeft - clamped_radii.bottomLeft
-                line := sdl.FRect{rect.x - 1, starting_y, f32(config.width.left), length}
+                line := sdl.FRect{rect.x, starting_y, f32(config.width.left), length}
                 sdl.RenderFillRect(frontend.renderer, &line)
             }
             if config.width.right > 0 {
-                starting_x := rect.x + rect.w - f32(config.width.right) + 1
+                starting_x := rect.x + rect.w - f32(config.width.right)
                 starting_y := rect.y + clamped_radii.topRight
                 length := rect.h - clamped_radii.topRight - clamped_radii.bottomRight
                 line := sdl.FRect{starting_x, starting_y, f32(config.width.right), length}
@@ -111,31 +111,31 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             if config.width.top > 0 {
                 starting_x := rect.x + clamped_radii.topLeft
                 length := rect.w - clamped_radii.topLeft - clamped_radii.topRight
-                line := sdl.FRect{starting_x, rect.y - 1, length, f32(config.width.top)}
+                line := sdl.FRect{starting_x, rect.y, length, f32(config.width.top)}
                 sdl.RenderFillRect(frontend.renderer, &line)
             }
             if config.width.bottom > 0 {
                 starting_x := rect.x + clamped_radii.bottomLeft
-                starting_y := rect.y + rect.h - f32(config.width.bottom) + 1
+                starting_y := rect.y + rect.h - f32(config.width.bottom)
                 length := rect.w - clamped_radii.bottomLeft - clamped_radii.bottomRight
                 line := sdl.FRect{starting_x, starting_y, length, f32(config.width.bottom)}
                 sdl.RenderFillRect(frontend.renderer, &line)
             }
             // Corners
             if config.cornerRadius.topLeft > 0 {
-                center_x := rect.x + clamped_radii.topLeft - 1
-                center_y := rect.y + clamped_radii.topLeft - 1
+                center_x := rect.x + clamped_radii.topLeft
+                center_y := rect.y + clamped_radii.topLeft
                 render_arc(frontend, {center_x, center_y}, clamped_radii.topLeft,
                     180.0, 270.0, f32(config.width.top), config.color)
             }
             if config.cornerRadius.topRight > 0 {
                 center_x := rect.x + rect.w - clamped_radii.topRight
-                center_y := rect.y + clamped_radii.topRight - 1
+                center_y := rect.y + clamped_radii.topRight
                 render_arc(frontend, {center_x, center_y}, clamped_radii.topRight,
                     270.0, 360.0, f32(config.width.top), config.color)
             }
             if config.cornerRadius.bottomLeft > 0 {
-                center_x := rect.x + clamped_radii.bottomLeft - 1
+                center_x := rect.x + clamped_radii.bottomLeft
                 center_y := rect.y + rect.h - clamped_radii.bottomLeft
                 render_arc(frontend, {center_x, center_y}, clamped_radii.bottomLeft,
                     90.0, 180.0, f32(config.width.bottom), config.color)

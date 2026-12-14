@@ -34,7 +34,7 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     sdl_ensure(sdl.Init({.VIDEO}), "SDL_Init") or_return
 
-    window_flags := sdl.WindowFlags{.HIDDEN, .RESIZABLE, .BORDERLESS, .HIGH_PIXEL_DENSITY}
+    window_flags := sdl.WindowFlags{.HIDDEN, .RESIZABLE, .BORDERLESS, .TRANSPARENT}
 
     disable_borderless_window_on_wsl_with_x11(&window_flags)
 
@@ -115,7 +115,19 @@ frontend_update :: proc(frontend: ^Frontend) {
     clear(&frontend.titlebar.regions)
 
     clay.BeginLayout()
-    layout_titlebar(frontend)
+    if clay.UI()({id = clay.ID("window_frame"),
+        border = {color = to_clay_color(ui.color_from_u32(0x3F3F3FFF)), width = clay.BorderOutside(1)},
+        cornerRadius = clay.CornerRadiusAll(12),
+        backgroundColor = to_clay_color(frontend.medit.config.theme.color_scheme.editor_bg),
+        layout = {
+            sizing = {
+                height = clay.SizingGrow({}),
+                width = clay.SizingGrow({}),
+            }
+        }
+    }) {
+        layout_titlebar(frontend)
+    }
     frontend.render_commands = clay.EndLayout()
 
     titlebar_resolve_regions_rect(frontend)
@@ -124,6 +136,7 @@ frontend_update :: proc(frontend: ^Frontend) {
 frontend_clear :: proc(frontend: ^Frontend) {
     color := frontend.medit.config.theme.color_scheme.editor_bg
     sdl.SetRenderDrawColor(frontend.renderer, color.r, color.g, color.b, color.a)
+    sdl.SetRenderDrawColor(frontend.renderer, 0, 0, 0, 0)
     sdl.RenderClear(frontend.renderer)
 }
 
