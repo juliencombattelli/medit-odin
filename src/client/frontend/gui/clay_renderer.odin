@@ -421,21 +421,36 @@ render_arc :: proc(
     num_circle_segments := max(NUM_CIRCLE_SEGMENTS, int(radius * 1.5))
 
     angle_step := (rad_end - rad_start) / f32(num_circle_segments)
-    outer_radius := radius
+    outer_radius := radius + 0.5
     inner_radius := max(radius - thickness, 0)
 
-    vertices := make([]sdl.Vertex, 2 * (num_circle_segments + 1), context.temp_allocator)
-    indices := make([]c.int, 6 * num_circle_segments, context.temp_allocator)
+    vertices := make([]sdl.Vertex, 4 * (num_circle_segments + 1), context.temp_allocator)
+    indices := make([]c.int, 18 * num_circle_segments, context.temp_allocator)
+
+    // Alpha ramps straddle the stroke edges to approximate pixel coverage.
+    transparent_color := color
+    transparent_color.a = 0
+    radii := [4]f32{
+        outer_radius,
+        radius - 0.5,
+        inner_radius + 0.5,
+        max(inner_radius - 0.5, 0),
+    }
+    colors := [4]sdl.FColor{transparent_color, color, color, transparent_color}
 
     for i in 0 ..= num_circle_segments {
         angle := rad_start + f32(i) * angle_step
         direction := sdl.FPoint{math.cos(angle), math.sin(angle)}
-        vertices[2 * i] = {center + direction * outer_radius, color, {0, 0}}
-        vertices[2 * i + 1] = {center + direction * inner_radius, color, {0, 0}}
+        for ring in 0 ..< 4 {
+            vertices[4 * i + ring] = {center + direction * radii[ring], colors[ring], {0, 0}}
+        }
     }
     for i in 0 ..< num_circle_segments {
-        v := c.int(2 * i)
-        copy(indices[6 * i:], []c.int{v, v + 1, v + 2, v + 1, v + 3, v + 2})
+        for ring in 0 ..< 3 {
+            v := c.int(4 * i + ring)
+            index := c.int(18 * i + 6 * ring)
+            copy(indices[index:], []c.int{v, v + 1, v + 4, v + 1, v + 5, v + 4})
+        }
     }
 
     sdl.RenderGeometry(
