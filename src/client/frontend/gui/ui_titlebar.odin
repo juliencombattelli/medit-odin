@@ -229,7 +229,12 @@ layout_titlebar_ctrl_button :: proc(
 layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
     theme := &frontend.medit.config.theme
     id := clay.ID(label)
-    if clay.UI()({id = id, layout = {padding = {left = 6, right = 6}}}) {
+    hovered := frontend.client_area.mouse.is_inside_window && clay.PointerOver(id)
+    if clay.UI()({id = id,
+        layout = {padding = {left = 8, right = 8}},
+        backgroundColor = hovered ? to_clay_color(theme.color_scheme.titlebar_menu_item_hovered) : {},
+        cornerRadius = clay.CornerRadiusAll(4),
+    }) {
         titlebar_mark_region(frontend, id, .Interactive)
         clay.Text(label, clay.TextConfig({
             fontId = u16(FontId.Ui),
@@ -242,10 +247,7 @@ layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
 layout_titlebar_menubar :: proc(frontend: ^Frontend) {
     theme := &frontend.medit.config.theme
     if clay.UI()({id = clay.ID("titlebar_menubar"),
-        layout = {
-            childGap = 16,
-            padding = {left = 16},
-        },
+        layout = {padding = {left = 16}},
         floating = {
             attachTo = .Parent,
             attachment = {element = .LeftCenter, parent = .LeftCenter},
