@@ -32,7 +32,8 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
 
     sdl.SetRenderDrawBlendMode(frontend.renderer, sdl.BLENDMODE_BLEND)
 
-    for &rcmd in rcommands.internalArray[:rcommands.length] {
+    commands := rcommands.internalArray[:rcommands.length]
+    for &rcmd, i in commands {
         bounding_box := rcmd.boundingBox
         rect := sdl.FRect {
             math.floor(bounding_box.x),
@@ -44,8 +45,10 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
         #partial switch rcmd.commandType {
         case .Rectangle:
             config := &rcmd.renderData.rectangle
-            if config.cornerRadius.topLeft > 0 {
-                render_fill_rounded_rect(frontend, rect, config.cornerRadius.topLeft, config.backgroundColor)
+            radii := config.cornerRadius
+            if radii.topLeft > 0 || radii.topRight > 0 || radii.bottomLeft > 0 || radii.bottomRight > 0 {
+                render_fill_rounded_rect(frontend, rect, radii, config.backgroundColor,
+                    covering_border_width(&rcmd, commands[i + 1:]))
             } else {
                 set_draw_color(frontend.renderer, config.backgroundColor)
                 sdl.RenderFillRect(frontend.renderer, &rect)
@@ -86,13 +89,7 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
         case .Border:
             config := &rcmd.renderData.border
 
-            min_radius := min(rect.w, rect.h) / 2.0
-            clamped_radii := clay.CornerRadius {
-                topLeft     = min(config.cornerRadius.topLeft, min_radius),
-                topRight    = min(config.cornerRadius.topRight, min_radius),
-                bottomLeft  = min(config.cornerRadius.bottomLeft, min_radius),
-                bottomRight = min(config.cornerRadius.bottomRight, min_radius),
-            }
+            clamped_radii := clamp_corner_radii(rect, config.cornerRadius)
             // Edges
             set_draw_color(frontend.renderer, config.color)
             if config.width.left > 0 {
@@ -290,105 +287,145 @@ render_thick_line :: proc(
     sdl.RenderGeometry(r, nil, &verts[0], 4, &idx[0], 6)
 }
 
-// Even in 4K this is enough for smooth curves (low radius or rect size coupled
-// with no AA or low resolution might make it appear as jagged curves)
+// Minimum number of segments per quarter circle, grown with the radius to keep
+// the chords within a small fraction of a pixel of the true arc
+@(private="file")
 NUM_CIRCLE_SEGMENTS :: 16
 
-// All rendering is performed by a single SDL call, avoiding multiple
-// RenderRect + plumbing choice for circles.
+@(private="file")
+corner_segments :: proc "contextless" (radius: f32) -> int {
+    return max(NUM_CIRCLE_SEGMENTS, int(radius * 0.5))
+}
+
+// SDL_RenderGeometry has no anti-aliasing: curved edges are smoothed by a fringe
+// of this width centered on them, along which the alpha fades out. This linear
+// ramp approximates the area of each pixel covered by the shape, and keeps the
+// edges lying on pixel boundaries (e.g. the straight edges of pixel-aligned
+// rects) crisp.
+@(private="file")
+AA_FRINGE_WIDTH :: 1.0
+
+@(private="file")
+clamp_corner_radii :: proc "contextless" (rect: sdl.FRect, radii: clay.CornerRadius) -> clay.CornerRadius {
+    max_radius := min(rect.w, rect.h) / 2
+    return {
+        topLeft     = clamp(radii.topLeft, 0, max_radius),
+        topRight    = clamp(radii.topRight, 0, max_radius),
+        bottomLeft  = clamp(radii.bottomLeft, 0, max_radius),
+        bottomRight = clamp(radii.bottomRight, 0, max_radius),
+    }
+}
+
+// Appends the outline of `rect` grown by `offset` (shrunk if negative), clockwise
+// from the top-left corner. Rounded corners stay concentric to the original ones
+// and always get `segments + 1` points, square corners a single one: outlines of
+// the same rect pair up point by point whatever their offset.
+@(private="file")
+append_rounded_rect_outline :: proc(
+    points:     ^[dynamic]sdl.FPoint,
+    rect:       sdl.FRect,
+    radii:      clay.CornerRadius,
+    segments:   int,
+    offset:     f32,
+) {
+    Corner :: struct {
+        position:       sdl.FPoint,
+        outward:        sdl.FPoint, // diagonal pointing out of the rect
+        radius:         f32,
+        start_angle:    f32,
+    }
+    right, bottom := rect.x + rect.w, rect.y + rect.h
+    corners := [4]Corner {
+        {{rect.x, rect.y}, {-1, -1}, radii.topLeft    , math.PI      },
+        {{right , rect.y}, { 1, -1}, radii.topRight   , math.PI * 1.5},
+        {{right , bottom}, { 1,  1}, radii.bottomRight, 0            },
+        {{rect.x, bottom}, {-1,  1}, radii.bottomLeft , math.PI * 0.5},
+    }
+    for corner in corners {
+        radius := corner.radius + offset
+        if radius <= 0 || corner.radius <= 0 {
+            // Square corner, or a rounded one shrunk to nothing
+            count := corner.radius > 0 ? segments + 1 : 1
+            for _ in 0 ..< count do append(points, corner.position + corner.outward * offset)
+            continue
+        }
+        center := corner.position - corner.outward * corner.radius
+        for i in 0 ..= segments {
+            angle := corner.start_angle + f32(i) * (math.PI / 2) / f32(segments)
+            append(points, center + sdl.FPoint{math.cos(angle), math.sin(angle)} * radius)
+        }
+    }
+}
+
+// Thickness of an opaque border drawn later over the whole edge of the rounded
+// rect `rect_cmd` (an element's border comes after its children, with an id of
+// its own, so it is matched by its bounds), or 0 if there is none.
+@(private="file")
+covering_border_width :: proc(rect_cmd: ^clay.RenderCommand, next_cmds: []clay.RenderCommand) -> f32 {
+    for &cmd in next_cmds {
+        if cmd.commandType != .Border || cmd.boundingBox != rect_cmd.boundingBox do continue
+        border := &cmd.renderData.border
+        if border.color.a < 255 || border.cornerRadius != rect_cmd.renderData.rectangle.cornerRadius {
+            return 0
+        }
+        return f32(min(border.width.left, border.width.right, border.width.top, border.width.bottom))
+    }
+    return 0
+}
+
+// Rendered in a single SDL call: the rect shrunk by half the AA fringe is filled
+// as a convex polygon, surrounded by the fringe fading out to the grown rect.
+//
+// When an opaque border at least as thick as the fringe will cover the edge, the
+// fringe would only show through the border's own fringe and darken it, so the
+// rect is instead filled up to the middle of the border, where its edge is hidden.
 @(private="file")
 render_fill_rounded_rect :: proc(
     frontend:       ^Frontend,
     rect:           sdl.FRect,
-    corner_radius:  f32,
+    corner_radius:  clay.CornerRadius,
     clay_color:     clay.Color,
+    covering_border_thickness: f32 = 0,
 ) {
+    if rect.w <= 0 || rect.h <= 0 do return
+
     runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 
+    radii := clamp_corner_radii(rect, corner_radius)
+    segments := corner_segments(max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight))
+
+    inner_offset, outer_offset := f32(-AA_FRINGE_WIDTH / 2), f32(AA_FRINGE_WIDTH / 2)
+    if covering_border_thickness >= AA_FRINGE_WIDTH {
+        inner_offset = -covering_border_thickness / 2
+        outer_offset = inner_offset
+    }
+    has_fringe := outer_offset > inner_offset
+
+    inner := make([dynamic]sdl.FPoint, context.temp_allocator)
+    outer := make([dynamic]sdl.FPoint, context.temp_allocator)
+    append_rounded_rect_outline(&inner, rect, radii, segments, inner_offset)
+    if has_fringe do append_rounded_rect_outline(&outer, rect, radii, segments, outer_offset)
+    n := c.int(len(inner))
+
     color := to_sdl_fcolor(clay_color)
+    faded := sdl.FColor{color.r, color.g, color.b, 0}
+    vertices := make([dynamic]sdl.Vertex, 0, 2 * n, context.temp_allocator)
+    for point in inner do append(&vertices, sdl.Vertex{point, color, {}})
+    for point in outer do append(&vertices, sdl.Vertex{point, faded, {}})
 
-    min_radius := min(rect.w, rect.h) / 2.0
-    radius := min(corner_radius, min_radius)
-
-    num_circle_segments := max(NUM_CIRCLE_SEGMENTS, int(radius * 0.5))
-
-    // Center rect + one arc of (segments + 1) shared points per corner + edge rects
-    total_vertices := 4 + 4 * (num_circle_segments + 1) + 2 * 4
-    total_indices  := 6 + 4 * (num_circle_segments * 3) + 6 * 4
-
-    vertices := make([dynamic]sdl.Vertex, 0, total_vertices, context.temp_allocator)
-    indices := make([dynamic]c.int, 0, total_indices, context.temp_allocator)
-    last :: proc(v: [dynamic]sdl.Vertex) -> c.int { return c.int(len(v)) - 1 }
-
-    left, right := rect.x + radius, rect.x + rect.w - radius
-    top, bottom := rect.y + radius, rect.y + rect.h - radius
-
-    // Define center rectangle
-    append(&vertices,
-        sdl.Vertex{{left , top   }, color, {0, 0}}, // 0 center TL
-        sdl.Vertex{{right, top   }, color, {1, 0}}, // 1 center TR
-        sdl.Vertex{{right, bottom}, color, {1, 1}}, // 2 center BR
-        sdl.Vertex{{left , bottom}, color, {0, 1}}, // 3 center BL
-    )
-    append(&indices, 0, 1, 3, 1, 2, 3)
-
-    // Unit quarter circle, shared by the four corners
-    unit_arc := make([]sdl.FPoint, num_circle_segments + 1, context.temp_allocator)
-    step := (math.PI / 2) / f32(num_circle_segments)
-    for &point, i in unit_arc {
-        angle := f32(i) * step
-        point = {math.cos(angle), math.sin(angle)}
+    indices := make([dynamic]c.int, 0, 3 * (n - 2) + 6 * n, context.temp_allocator)
+    // Inner polygon as a triangle fan
+    for i in 1 ..< n - 1 {
+        append(&indices, 0, i, i + 1)
     }
-
-    // Define rounded corners as triangle fans around the central rectangle
-    // vertex of the same index
-    Corner :: struct {
-        center: sdl.FPoint,
-        sign:   sdl.FPoint,
-    }
-    corners := [4]Corner {
-        {{left , top   }, {-1, -1}}, // Top-left
-        {{right, top   }, { 1, -1}}, // Top-right
-        {{right, bottom}, { 1,  1}}, // Bottom-right
-        {{left , bottom}, {-1,  1}}, // Bottom-left
-    }
-    for corner, j in corners {
-        first := c.int(len(vertices))
-        for point in unit_arc {
-            append(&vertices, sdl.Vertex{corner.center + point * radius * corner.sign, color, {0, 0}})
-        }
-        for i in 0 ..< c.int(num_circle_segments) {
-            append(&indices, c.int(j), first + i, first + i + 1)
+    // Fringe as a closed strip between the inner and outer outlines
+    if has_fringe {
+        for i in 0 ..< n {
+            j := (i + 1) % n
+            append(&indices, i, j, n + j, i, n + j, n + i)
         }
     }
 
-    // Define edge rectangles
-    // Top edge
-    append(&vertices,
-        sdl.Vertex{{left, rect.y}, color, {0, 0}}, // TL
-        sdl.Vertex{{right, rect.y}, color, {1, 0}}, // TR
-    )
-    append(&indices, 0, last(vertices) - 1, last(vertices), 1, 0, last(vertices))
-    // Right edge
-    append(&vertices,
-        sdl.Vertex{{rect.x + rect.w, top}, color, {1, 0}}, // RT
-        sdl.Vertex{{rect.x + rect.w, bottom}, color, {1, 1}}, // RB
-    )
-    append(&indices, 1, last(vertices) - 1, last(vertices), 2, 1, last(vertices))
-    // Bottom edge
-    append(&vertices,
-        sdl.Vertex{{right, rect.y + rect.h}, color, {1, 1}}, // BR
-        sdl.Vertex{{left, rect.y + rect.h}, color, {0, 1}}, // BL
-    )
-    append(&indices, 2, last(vertices) - 1, last(vertices), 3, 2, last(vertices))
-    // Left edge
-    append(&vertices,
-        sdl.Vertex{{rect.x, bottom}, color, {0, 1}}, // LB
-        sdl.Vertex{{rect.x, top}, color, {0, 0}}, // LT
-    )
-    append(&indices, 3, last(vertices) - 1, last(vertices), 0, 3, last(vertices))
-
-    // Render everything
     sdl.RenderGeometry(
         frontend.renderer,
         nil,
@@ -399,8 +436,8 @@ render_fill_rounded_rect :: proc(
     )
 }
 
-// The arc is rendered in a single SDL call as a ring section, i.e. a triangle
-// strip alternating between outer and inner radius vertices.
+// The arc is rendered in a single SDL call as a ring section: a band at full
+// alpha between two AA fringes, as triangle strips between rings of vertices.
 @(private="file")
 render_arc :: proc(
     frontend:   ^Frontend,
@@ -414,28 +451,51 @@ render_arc :: proc(
 
     color := to_sdl_fcolor(clay_color)
 
+    // The band is narrowed by half the fringe on both sides so that the overall
+    // coverage matches the thickness. A thinner arc has no room for a band, so
+    // it is faded instead.
+    band_outer, band_inner: f32
+    if thickness >= AA_FRINGE_WIDTH {
+        band_outer = radius - AA_FRINGE_WIDTH / 2
+        band_inner = radius - thickness + AA_FRINGE_WIDTH / 2
+    } else {
+        band_outer = radius - thickness / 2
+        band_inner = band_outer
+        color.a *= thickness / AA_FRINGE_WIDTH
+    }
+    Ring :: struct {
+        radius: f32,
+        alpha:  f32,
+    }
+    rings := [?]Ring {
+        {band_outer + AA_FRINGE_WIDTH, 0},
+        {band_outer, color.a},
+        {band_inner, color.a},
+        {band_inner - AA_FRINGE_WIDTH, 0},
+    }
+
+    segments := corner_segments(radius)
+    points := segments + 1
     rad_start := start_angle * math.RAD_PER_DEG
-    rad_end := end_angle * math.RAD_PER_DEG
+    angle_step := (end_angle - start_angle) * math.RAD_PER_DEG / f32(segments)
 
-    // Increase circle segments for larger circles, 1.5 is arbitrary.
-    num_circle_segments := max(NUM_CIRCLE_SEGMENTS, int(radius * 1.5))
-
-    angle_step := (rad_end - rad_start) / f32(num_circle_segments)
-    outer_radius := radius
-    inner_radius := max(radius - thickness, 0)
-
-    vertices := make([]sdl.Vertex, 2 * (num_circle_segments + 1), context.temp_allocator)
-    indices := make([]c.int, 6 * num_circle_segments, context.temp_allocator)
-
-    for i in 0 ..= num_circle_segments {
+    vertices := make([]sdl.Vertex, len(rings) * points, context.temp_allocator)
+    for i in 0 ..< points {
         angle := rad_start + f32(i) * angle_step
         direction := sdl.FPoint{math.cos(angle), math.sin(angle)}
-        vertices[2 * i] = {center + direction * outer_radius, color, {0, 0}}
-        vertices[2 * i + 1] = {center + direction * inner_radius, color, {0, 0}}
+        for ring, r in rings {
+            vertex_color := sdl.FColor{color.r, color.g, color.b, ring.alpha}
+            vertices[r * points + i] = {center + direction * max(ring.radius, 0), vertex_color, {}}
+        }
     }
-    for i in 0 ..< num_circle_segments {
-        v := c.int(2 * i)
-        copy(indices[6 * i:], []c.int{v, v + 1, v + 2, v + 1, v + 3, v + 2})
+
+    indices := make([dynamic]c.int, 0, 6 * (len(rings) - 1) * segments, context.temp_allocator)
+    for r in 0 ..< len(rings) - 1 {
+        for i in 0 ..< segments {
+            a := c.int(r * points + i) // on ring r
+            b := a + c.int(points)     // on ring r + 1
+            append(&indices, a, a + 1, b + 1, a, b + 1, b)
+        }
     }
 
     sdl.RenderGeometry(
