@@ -19,12 +19,13 @@ package gui
 //   subclassing SDL's window procedure (custom_wndproc), which forwards everything else to SDL.
 
 import "base:runtime"
+
+import "core:c"
 import "core:fmt"
 import "core:sys/windows"
 
 import sdl "vendor:sdl3"
 
-import "medit:client"
 import "medit:client/ui"
 
 TitlebarPlatformState :: struct {}
@@ -159,6 +160,15 @@ custom_wndproc :: proc "system" (
         wake_sdl_event_loop()
     case windows.WM_NCMOUSELEAVE:
         wake_sdl_event_loop()
+    case windows.WM_NCRBUTTONDOWN:
+        // Swallowed so DefWindowProc doesn't track the click itself and consume the button up
+        if wparam == windows.HTCAPTION do return 0
+    case windows.WM_NCRBUTTONUP:
+        if wparam == windows.HTCAPTION {
+            point := win32_screen_to_client(hwnd, windows.GET_X_LPARAM(lparam), windows.GET_Y_LPARAM(lparam))
+            sdl.ShowWindowSystemMenu(frontend.window, c.int(point.x), c.int(point.y))
+            return 0
+        }
     case windows.WM_NCLBUTTONDOWN, windows.WM_NCLBUTTONDBLCLK, windows.WM_NCLBUTTONUP:
         // Swallow clicks on our custom caption buttons so DefWindowProc never sees them.
         // On button down, DefWindowProc would start a modal button-tracking loop for HTMIN/HTMAX/HTCLOSE that freezes our
