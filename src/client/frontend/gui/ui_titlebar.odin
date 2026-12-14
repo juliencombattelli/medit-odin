@@ -194,60 +194,50 @@ layout_titlebar_ctrl_button :: proc(
     inactive_color: ui.Color,
     hovered_color:  ui.Color,
 ) {
-    theme := &frontend.medit.config.theme
+    ls := &frontend.medit.config.theme.layout_settings
+    cs := &frontend.medit.config.theme.color_scheme
     button_layout := clay.LayoutConfig{
         sizing = {
-            width = clay.SizingFixed(f32(theme.layout_settings.titlebar_button_width)),
+            width = clay.SizingFixed(c.float(ls.titlebar_button_width)),
             height = clay.SizingGrow({}),
         },
         childAlignment = {x = .Center, y = .Center},
     }
-
+    rounded_corners := clay.CornerRadius{topRight = c.float(ls.window_rounded_corner)}
     if clay.UI()({id = id,
         layout = button_layout,
-        backgroundColor = to_clay_color(inactive_color),
+        backgroundColor = to_clay_color(clay.Hovered() ? hovered_color : inactive_color),
+        cornerRadius = region == .Close ? rounded_corners : {},
     }) {
         titlebar_mark_region(frontend, id, region)
-        hovered := frontend.client_area.mouse.is_inside_window && clay.Hovered()
-        if !hovered {
-            layout_titlebar_icon(frontend, region)
-        } else if clay.UI()({
-            // Drawn above the dimming overlay so a hovered button keeps its colors when the window is unfocused
-            layout = button_layout,
-            backgroundColor = to_clay_color(hovered_color),
-            floating = {
-                attachTo = .Parent,
-                zIndex = TITLEBAR_HOVERED_BUTTON_Z_INDEX,
-                pointerCaptureMode = .Passthrough,
-            },
-        }) {
-            layout_titlebar_icon(frontend, region)
-        }
+        layout_titlebar_icon(frontend, region)
     }
 }
 
 layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
-    theme := &frontend.medit.config.theme
+    ls := &frontend.medit.config.theme.layout_settings
+    cs := &frontend.medit.config.theme.color_scheme
     id := clay.ID(label)
     hovered := frontend.client_area.mouse.is_inside_window && clay.PointerOver(id)
+    padding := u16(ls.titlebar_menu_item_horiz_padding / 2)
     if clay.UI()({id = id,
-        layout = {padding = {left = 8, right = 8}},
-        backgroundColor = hovered ? to_clay_color(theme.color_scheme.titlebar_menu_item_hovered) : {},
-        cornerRadius = clay.CornerRadiusAll(4),
+        layout = {padding = {left = padding, right = padding}},
+        backgroundColor = hovered ? to_clay_color(cs.titlebar_menu_item_hovered) : {},
+        cornerRadius = clay.CornerRadiusAll(c.float(ls.titlebar_menu_item_rounded_corner)),
     }) {
         titlebar_mark_region(frontend, id, .Interactive)
         clay.Text(label, clay.TextConfig({
             fontId = u16(FontId.Ui),
-            textColor = to_clay_color(theme.color_scheme.titlebar_text_fg),
+            textColor = to_clay_color(cs.titlebar_text_fg),
         }))
     }
 }
 
 @(private="file")
 layout_titlebar_menubar :: proc(frontend: ^Frontend) {
-    theme := &frontend.medit.config.theme
+    ls := &frontend.medit.config.theme.layout_settings
     if clay.UI()({id = clay.ID("titlebar_menubar"),
-        layout = {padding = {left = 16}},
+        layout = {padding = {left = u16(ls.titlebar_menu_item_horiz_padding)}},
         floating = {
             attachTo = .Parent,
             attachment = {element = .LeftCenter, parent = .LeftCenter},
@@ -261,7 +251,7 @@ layout_titlebar_menubar :: proc(frontend: ^Frontend) {
 
 @(private="file")
 layout_titlebar_window_title :: proc(frontend: ^Frontend) {
-    theme := &frontend.medit.config.theme
+    cs := &frontend.medit.config.theme.color_scheme
     if clay.UI()({id = clay.ID("titlebar_window_title"),
         floating = {
             attachTo = .Parent,
@@ -270,14 +260,14 @@ layout_titlebar_window_title :: proc(frontend: ^Frontend) {
     }) {
         clay.Text("medit", clay.TextConfig({
             fontId = u16(FontId.Ui),
-            textColor = to_clay_color(theme.color_scheme.titlebar_text_fg),
+            textColor = to_clay_color(cs.titlebar_text_fg),
         }))
     }
 }
 
 @(private="file")
 layout_titlebar_ctrl_buttons :: proc(frontend: ^Frontend) {
-    theme := &frontend.medit.config.theme
+    cs := &frontend.medit.config.theme.color_scheme
     if clay.UI()({id = clay.ID("titlebar_ctrl_buttons"),
         layout = {
             sizing = {
@@ -295,20 +285,20 @@ layout_titlebar_ctrl_buttons :: proc(frontend: ^Frontend) {
             },
         }) {}
         layout_titlebar_ctrl_button(frontend, clay.ID("titlebar_ctrl_button_min"), .Minimize,
-            theme.color_scheme.titlebar_ctrl_button_minimize_inactive,
-            theme.color_scheme.titlebar_ctrl_button_minimize_hovered)
+            cs.titlebar_ctrl_button_minimize_inactive,
+            cs.titlebar_ctrl_button_minimize_hovered)
         layout_titlebar_ctrl_button(frontend, clay.ID("titlebar_ctrl_button_max"), .Maximize,
-            theme.color_scheme.titlebar_ctrl_button_maximize_inactive,
-            theme.color_scheme.titlebar_ctrl_button_maximize_hovered)
+            cs.titlebar_ctrl_button_maximize_inactive,
+            cs.titlebar_ctrl_button_maximize_hovered)
         layout_titlebar_ctrl_button(frontend, clay.ID("titlebar_ctrl_button_close"), .Close,
-            theme.color_scheme.titlebar_ctrl_button_close_inactive,
-            theme.color_scheme.titlebar_ctrl_button_close_hovered)
+            cs.titlebar_ctrl_button_close_inactive,
+            cs.titlebar_ctrl_button_close_hovered)
     }
 }
 
 @(private="file")
 layout_titlebar_dimming_overlay :: proc(frontend: ^Frontend) {
-    theme := &frontend.medit.config.theme
+    cs := &frontend.medit.config.theme.color_scheme
     if clay.UI()({id = clay.ID("titlebar_dimming_overlay"),
         layout = {
             sizing = {
@@ -316,30 +306,35 @@ layout_titlebar_dimming_overlay :: proc(frontend: ^Frontend) {
                 height = clay.SizingGrow({}),
             },
         },
-        backgroundColor = to_clay_color(theme.color_scheme.titlebar_dimming_overlay),
+        backgroundColor = to_clay_color(cs.titlebar_dimming_overlay),
         floating = {
             attachTo = .Parent,
-            zIndex = TITLEBAR_DIMMING_OVERLAY_Z_INDEX,
+            zIndex = cast(i16)ZIndices.DimOverlay,
             pointerCaptureMode = .Passthrough,
         },
     }) {}
 }
 
 @(private="file")
-TITLEBAR_DIMMING_OVERLAY_Z_INDEX :: 1
-@(private="file")
-TITLEBAR_HOVERED_BUTTON_Z_INDEX :: TITLEBAR_DIMMING_OVERLAY_Z_INDEX + 1
+ZIndices :: enum i16 {
+    DimOverlay = 1,
+}
 
 layout_titlebar :: proc(frontend: ^Frontend) {
-    theme := &frontend.medit.config.theme
+    ls := &frontend.medit.config.theme.layout_settings
+    cs := &frontend.medit.config.theme.color_scheme
     if clay.UI()({id = clay.ID("titlebar"),
         layout = {
             sizing = {
                 width = clay.SizingGrow({}),
-                height = clay.SizingFixed(f32(theme.layout_settings.titlebar_height)),
+                height = clay.SizingFixed(c.float(ls.titlebar_height)),
             },
         },
-        backgroundColor = to_clay_color(theme.color_scheme.tab_bar_bg),
+        cornerRadius = {
+            topLeft = c.float(ls.window_rounded_corner),
+            topRight = c.float(ls.window_rounded_corner),
+        },
+        backgroundColor = to_clay_color(cs.tab_bar_bg),
     }) {
         layout_titlebar_menubar(frontend)
         layout_titlebar_window_title(frontend)

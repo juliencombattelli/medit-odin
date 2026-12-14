@@ -29,13 +29,17 @@ ColorScheme :: struct {
     titlebar_ctrl_button_close_inactive: ui.Color,
     titlebar_ctrl_button_close_hovered: ui.Color,
     titlebar_dimming_overlay: ui.Color,
+    window_outline: ui.Color,
 }
 
 LayoutSettings :: struct {
     dragged_tab_transparency: u8,
     titlebar_height: int,
     titlebar_button_width: int,
+    titlebar_menu_item_rounded_corner: int,
+    titlebar_menu_item_horiz_padding: int,
     window_resize_border: int,
+    window_rounded_corner: int,
     scrollbar_size: int,
     scrollbar_corner_radius: int,
     panels_gap: int,
@@ -114,6 +118,7 @@ default_config :: proc() -> Config {
                 titlebar_ctrl_button_close_inactive = ui.color_from_u32(0x1F1F1FFF),
                 titlebar_ctrl_button_close_hovered = ui.color_from_u32(0xE81123FF),
                 titlebar_dimming_overlay = ui.color_from_u32(0x18181880),
+                window_outline = ui.color_from_u32(0x3F3F3FFF)
             },
             layout_settings = {
                 scrollbar_corner_radius = 6,
@@ -124,6 +129,9 @@ default_config :: proc() -> Config {
                 titlebar_height = 32,
                 titlebar_button_width = 46,
                 window_resize_border = 8,
+                window_rounded_corner = 12,
+                titlebar_menu_item_rounded_corner = 6,
+                titlebar_menu_item_horiz_padding = 16,
             },
         },
     }

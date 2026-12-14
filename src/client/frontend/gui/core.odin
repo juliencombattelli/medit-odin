@@ -115,27 +115,13 @@ frontend_update :: proc(frontend: ^Frontend) {
     clear(&frontend.titlebar.regions)
 
     clay.BeginLayout()
-    if clay.UI()({id = clay.ID("window_frame"),
-        border = {color = to_clay_color(ui.color_from_u32(0x3F3F3FFF)), width = clay.BorderOutside(1)},
-        cornerRadius = clay.CornerRadiusAll(12),
-        backgroundColor = to_clay_color(frontend.medit.config.theme.color_scheme.editor_bg),
-        layout = {
-            sizing = {
-                height = clay.SizingGrow({}),
-                width = clay.SizingGrow({}),
-            }
-        }
-    }) {
-        layout_titlebar(frontend)
-    }
+    frontend_layout_window(frontend)
     frontend.render_commands = clay.EndLayout()
 
     titlebar_resolve_regions_rect(frontend)
 }
 
 frontend_clear :: proc(frontend: ^Frontend) {
-    color := frontend.medit.config.theme.color_scheme.editor_bg
-    sdl.SetRenderDrawColor(frontend.renderer, color.r, color.g, color.b, color.a)
     sdl.SetRenderDrawColor(frontend.renderer, 0, 0, 0, 0)
     sdl.RenderClear(frontend.renderer)
 }
@@ -229,5 +215,36 @@ disable_borderless_window_on_wsl_with_x11 :: proc(window_flags: ^sdl.WindowFlags
             // maximized if fractional scaling is used. So we force classic windowed mode with borders.
             window_flags^ -= {.BORDERLESS};
         }
+    }
+}
+
+frontend_layout_window :: proc(frontend: ^Frontend) {
+    ls := &frontend.medit.config.theme.layout_settings
+    cs := &frontend.medit.config.theme.color_scheme
+
+    when ODIN_OS == .Windows {
+        // DWM renders the outline and rounded corners nativelly
+        borders := clay.BorderElementConfig{}
+        corners := clay.CornerRadius{}
+    } else {
+        borders := clay.BorderElementConfig{
+            color = to_clay_color(cs.window_outline),
+            width = clay.BorderOutside(1)
+        }
+        corners := clay.CornerRadiusAll(c.float(ls.window_rounded_corner))
+    }
+
+    if clay.UI()({id = clay.ID("window_frame"),
+        border = borders,
+        cornerRadius = corners,
+        backgroundColor = to_clay_color(cs.editor_bg),
+        layout = {
+            sizing = {
+                height = clay.SizingGrow({}),
+                width = clay.SizingGrow({}),
+            }
+        }
+    }) {
+        layout_titlebar(frontend)
     }
 }
