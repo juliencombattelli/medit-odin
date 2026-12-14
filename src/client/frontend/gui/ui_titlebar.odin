@@ -350,7 +350,7 @@ layout_titlebar :: proc(frontend: ^Frontend) {
             },
         },
         cornerRadius = corners,
-        backgroundColor = to_clay_color(cs.tab_bar_bg),
+        backgroundColor = to_clay_color(cs.titlebar_bg),
     }) {
         layout_titlebar_menubar(frontend)
         layout_titlebar_window_title(frontend)
