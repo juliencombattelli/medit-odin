@@ -201,7 +201,8 @@ frontend_update_mouse_state :: proc(frontend: ^Frontend) {
     buttons := frontend_get_mouse_state(frontend)
     ui.mouse_state_update(&frontend.client_area.mouse, buttons)
     clay.SetPointerState(
-        position = ui.to_clay_vector2(frontend.client_area.mouse.cursor_pos),
+        // Use the pixel center instead of the corner to avoid having the cursor hovering multiple pixels
+        position = ui.to_clay_vector2(frontend.client_area.mouse.cursor_pos) + {0.5, 0.5},
         pointerDown = frontend.client_area.mouse.buttons[.Left].state >= .Pressed
     )
 }
