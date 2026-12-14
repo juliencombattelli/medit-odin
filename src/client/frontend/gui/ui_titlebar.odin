@@ -208,11 +208,14 @@ layout_titlebar_ctrl_button :: proc(
         },
         childAlignment = {x = .Center, y = .Center},
     }
-    rounded_corners := clay.CornerRadius{topRight = c.float(ls.window_rounded_corner)}
+    corners := clay.CornerRadius{}
+    if region == .Close && frontend_must_decorate_frame(frontend) {
+        corners = clay.CornerRadius{topRight = c.float(ls.window_rounded_corner)}
+    }
     if clay.UI()({id = id,
         layout = button_layout,
         backgroundColor = to_clay_color(clay.Hovered() ? hovered_color : inactive_color),
-        cornerRadius = region == .Close ? rounded_corners : {},
+        cornerRadius = corners,
     }) {
         titlebar_mark_region(frontend, id, region)
         layout_titlebar_icon(frontend, region)
@@ -303,7 +306,15 @@ layout_titlebar_ctrl_buttons :: proc(frontend: ^Frontend) {
 
 @(private="file")
 layout_titlebar_dimming_overlay :: proc(frontend: ^Frontend) {
+    ls := &frontend.medit.config.theme.layout_settings
     cs := &frontend.medit.config.theme.color_scheme
+    corners := clay.CornerRadius{}
+    if frontend_must_decorate_frame(frontend) {
+        corners = {
+            topLeft = c.float(ls.window_rounded_corner),
+            topRight = c.float(ls.window_rounded_corner),
+        }
+    }
     if clay.UI()({id = clay.ID("titlebar_dimming_overlay"),
         layout = {
             sizing = {
@@ -311,6 +322,7 @@ layout_titlebar_dimming_overlay :: proc(frontend: ^Frontend) {
                 height = clay.SizingGrow({}),
             },
         },
+        cornerRadius = corners,
         backgroundColor = to_clay_color(cs.titlebar_dimming_overlay),
         floating = {
             attachTo = .Parent,
@@ -328,6 +340,13 @@ ZIndices :: enum i16 {
 layout_titlebar :: proc(frontend: ^Frontend) {
     ls := &frontend.medit.config.theme.layout_settings
     cs := &frontend.medit.config.theme.color_scheme
+    corners := clay.CornerRadius{}
+    if frontend_must_decorate_frame(frontend) {
+        corners = {
+            topLeft = c.float(ls.window_rounded_corner),
+            topRight = c.float(ls.window_rounded_corner),
+        }
+    }
     if clay.UI()({id = clay.ID("titlebar"),
         layout = {
             sizing = {
@@ -335,10 +354,7 @@ layout_titlebar :: proc(frontend: ^Frontend) {
                 height = clay.SizingFixed(c.float(ls.titlebar_height)),
             },
         },
-        cornerRadius = {
-            topLeft = c.float(ls.window_rounded_corner),
-            topRight = c.float(ls.window_rounded_corner),
-        },
+        cornerRadius = corners,
         backgroundColor = to_clay_color(cs.tab_bar_bg),
     }) {
         layout_titlebar_menubar(frontend)

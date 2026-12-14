@@ -223,16 +223,14 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
     ls := &frontend.medit.config.theme.layout_settings
     cs := &frontend.medit.config.theme.color_scheme
 
-    when ODIN_OS == .Windows {
-        // DWM renders the outline and rounded corners nativelly
-        borders := clay.BorderElementConfig{}
-        corners := clay.CornerRadius{}
-    } else {
-        borders := clay.BorderElementConfig{
+    borders := clay.BorderElementConfig{}
+    corners := clay.CornerRadius{}
+    if frontend_must_decorate_frame(frontend) {
+        borders = clay.BorderElementConfig{
             color = to_clay_color(cs.window_outline),
             width = clay.BorderOutside(1)
         }
-        corners := clay.CornerRadiusAll(c.float(ls.window_rounded_corner))
+        corners = clay.CornerRadiusAll(c.float(ls.window_rounded_corner))
     }
 
     if clay.UI()({id = clay.ID("window_frame"),
@@ -248,4 +246,15 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
     }) {
         layout_titlebar(frontend)
     }
+}
+
+frontend_must_decorate_frame :: proc(frontend: ^Frontend) -> bool {
+    // DWM renders the outline and rounded corners natively
+    when ODIN_OS != .Windows {
+        window_flags := sdl.GetWindowFlags(frontend.window)
+        if .MAXIMIZED not_in window_flags && .FULLSCREEN not_in window_flags {
+            return true
+        }
+    }
+    return false
 }
