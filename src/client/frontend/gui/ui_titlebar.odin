@@ -166,22 +166,27 @@ titlebar_update :: proc(frontend: ^Frontend) {
     }
 }
 
+// Windows 11 draws a 10px glyph on a 46x32 button
+TITLEBAR_ICON_RATIO :: 3.2
+
 @(private="file")
 layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarRegionKind) {
-    text_color := frontend.medit.config.theme.color_scheme.editor_fg
+    ls := &frontend.medit.config.theme.layout_settings
+    cs := &frontend.medit.config.theme.color_scheme
     ui_element := new(ui.CustomElementData, context.temp_allocator)
     ui_element.kind = to_ui_custom_element(icon)
     if ui_element.kind == .TitlebarButtonMaximize && .MAXIMIZED in sdl.GetWindowFlags(frontend.window) {
         ui_element.kind = .TitlebarButtonRestore
     }
+    icon_size := c.float(min(ls.titlebar_button_width, ls.titlebar_height)) / TITLEBAR_ICON_RATIO
     if clay.UI()({
         layout = {
             sizing = {
-                width = clay.SizingFixed(10),
-                height = clay.SizingFixed(10),
+                width = clay.SizingFixed(icon_size),
+                height = clay.SizingFixed(icon_size),
             },
         },
-        backgroundColor = to_clay_color(text_color),
+        backgroundColor = to_clay_color(cs.editor_fg),
         custom = {customData = ui_element},
     }) {}
 }

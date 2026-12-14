@@ -236,6 +236,11 @@ render_titlebar_icon :: proc(
     icon:   ui.CustomElementKind,
     color:  clay.Color
 ) {
+    // Snap to whole pixels, so the strokes are not split across two pixel rows/columns
+    rect := sdl.FRect{
+        math.round(rect.x), math.round(rect.y),
+        math.round(rect.w), math.round(rect.h),
+    }
     t := max(1, math.floor(rect.w / 10)) // stroke width: 1px at 100% scale
     set_draw_color(r, color)
 
