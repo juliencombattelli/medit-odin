@@ -83,6 +83,7 @@ font_settings :: proc(
     font_name:          string,
     font_path:          string,
     fallback_font_path: string,
+    hinting:            sdl_ttf.Hinting,
 ) {
     switch font_id {
     case .Ui:
@@ -90,11 +91,16 @@ font_settings :: proc(
         font_name = frontend.medit.config.ui_font_name
         font_path = frontend.medit.config.ui_font_path
         fallback_font_path = FALLBACK_UI_FONT_PATH
+        // Vertical-only hinting and fractional glyph positions, close to what
+        // DirectWrite (VS Code, Windows UI) does for proportional fonts
+        hinting = .LIGHT_SUBPIXEL
     case .Editor:
         font_size = frontend.medit.config.editor_font_size
         font_name = frontend.medit.config.editor_font_name
         font_path = frontend.medit.config.editor_font_path
         fallback_font_path = FALLBACK_EDITOR_FONT_PATH
+        // No subpixel positioning to keep glyphs aligned on the cell grid
+        hinting = .LIGHT
     }
     return
 }
@@ -106,6 +112,7 @@ load_font :: proc(
     font_path:  string,
     font_size:  f32,
     font_face:  int,
+    hinting:    sdl_ttf.Hinting,
 ) -> (ok: bool) {
     font := &frontend.fonts[font_id]
 
@@ -125,6 +132,7 @@ load_font :: proc(
     if font.main == nil {
         return false
     }
+    sdl_ttf.SetFontHinting(font.main, hinting)
 
     if font_id == .Editor && !sdl_ttf.FontIsFixedWidth(font.main) {
         fmt.eprintfln("Warning: %s font '%s' is not fixed-width",
@@ -163,10 +171,13 @@ load_font :: proc(
         fmt.eprintfln("Warning: failed to load %s emoji font: %s",
             font_id_to_string(font_id), sdl.GetError(),
         )
-    } else if !sdl_ttf.AddFallbackFont(font.main, font.emoji) {
-        fmt.eprintfln("Warning: failed to add %s emoji font: %s",
-            font_id_to_string(font_id), sdl.GetError(),
-        )
+    } else {
+        sdl_ttf.SetFontHinting(font.emoji, hinting)
+        if !sdl_ttf.AddFallbackFont(font.main, font.emoji) {
+            fmt.eprintfln("Warning: failed to add %s emoji font: %s",
+                font_id_to_string(font_id), sdl.GetError(),
+            )
+        }
     }
 
     return true
@@ -175,7 +186,7 @@ load_font :: proc(
 frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     font := &frontend.fonts[font_id]
 
-    font_size, font_name, font_path, fallback_font_path := font_settings(frontend, font_id)
+    font_size, font_name, font_path, fallback_font_path, hinting := font_settings(frontend, font_id)
     font_face_index := 0
 
     if len(font_name) > 0 {
@@ -200,13 +211,13 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
         font_path = fallback_font_path
     }
 
-    ok := load_font(frontend, font_id, font_path, font_size, font_face_index)
+    ok := load_font(frontend, font_id, font_path, font_size, font_face_index, hinting)
     if !ok {
         fmt.eprintfln(
             "Warning: failed to load %s font from path '%s' (size %f): %s. Using fallback.",
             font_id_to_string(font_id), font_path, font_size, sdl.GetError(),
         )
-        ok := load_font(frontend, font_id, fallback_font_path, font_size, 0)
+        ok := load_font(frontend, font_id, fallback_font_path, font_size, 0, hinting)
         if ! ok {
             fmt.eprintfln(
                 "Warning: failed to load fallback %s font from path '%s' (size %f): %s. Exiting.",
