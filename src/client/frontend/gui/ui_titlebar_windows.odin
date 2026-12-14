@@ -14,9 +14,11 @@ package gui
 // - A borderless SDL window loses parts of the native frame look, so the rounded corners are requested
 //   back from DWM.
 // - SDL doesn't expose the non-client messages. They're needed to keep the hover state of the caption
-//   buttons up to date (WM_NCMOUSEMOVE/WM_NCMOUSELEAVE) and to keep DefWindowProc from running its modal
-//   caption button tracking loop, which would freeze our main loop (WM_NCLBUTTON*). This is done by
-//   subclassing SDL's window procedure (custom_wndproc), which forwards everything else to SDL.
+//   buttons up to date (WM_NCMOUSEMOVE/WM_NCMOUSELEAVE), to keep DefWindowProc from running its modal
+//   caption button tracking loop, which would freeze our main loop (WM_NCLBUTTON*), and to show the system
+//   menu when right-clicking the caption (WM_NCRBUTTON*), as Windows doesn't show it for our window and SDL
+//   doesn't report these clicks as mouse events. This is done by subclassing SDL's window procedure
+//   (custom_wndproc), which forwards everything else to SDL.
 
 import "base:runtime"
 

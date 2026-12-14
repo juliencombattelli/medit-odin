@@ -19,6 +19,11 @@ package gui
 //
 // The caption buttons are hit tested as NORMAL areas: their clicks are regular button presses, handled
 // by titlebar_update.
+//
+// Right-clicking anywhere in the titlebar shows the window manager's window menu, like native titlebars.
+// The hit test only applies to the left button, so right presses are never taken by the window manager and
+// arrive as regular button presses. The menu is requested from them with SDL_ShowWindowSystemMenu, on press
+// and while the press is the latest input event, as Wayland requires.
 
 import "core:c"
 
