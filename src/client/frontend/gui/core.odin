@@ -219,6 +219,11 @@ disable_borderless_window_on_wsl_with_x11 :: proc(window_flags: ^sdl.WindowFlags
     }
 }
 
+ZIndices :: enum i16 {
+    DimOverlay = 1,
+    WindowOutline = 2,
+}
+
 frontend_layout_window :: proc(frontend: ^Frontend) {
     ls := &frontend.medit.config.theme.layout_settings
     cs := &frontend.medit.config.theme.color_scheme
@@ -226,15 +231,14 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
     borders := clay.BorderElementConfig{}
     corners := clay.CornerRadius{}
     if frontend_must_decorate_frame(frontend) {
-        borders = clay.BorderElementConfig{
+        borders = {
             color = to_clay_color(cs.window_outline),
-            width = clay.BorderOutside(1)
+            width = clay.BorderOutside(1),
         }
         corners = clay.CornerRadiusAll(c.float(ls.window_rounded_corner))
     }
 
     if clay.UI()({id = clay.ID("window_frame"),
-        border = borders,
         cornerRadius = corners,
         backgroundColor = to_clay_color(cs.editor_bg),
         layout = {
@@ -246,6 +250,22 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
     }) {
         layout_titlebar(frontend)
     }
+
+    if clay.UI()({id = clay.ID("window_frame_outline"),
+        border = borders,
+        cornerRadius = corners,
+        layout = {
+            sizing = {
+                height = clay.SizingGrow({}),
+                width = clay.SizingGrow({}),
+            }
+        },
+        floating = {
+            attachTo = .Parent,
+            zIndex = cast(i16)ZIndices.WindowOutline,
+            pointerCaptureMode = .Passthrough,
+        },
+    }) {}
 }
 
 frontend_must_decorate_frame :: proc(frontend: ^Frontend) -> bool {

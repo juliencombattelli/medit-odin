@@ -332,11 +332,6 @@ layout_titlebar_dimming_overlay :: proc(frontend: ^Frontend) {
     }) {}
 }
 
-@(private="file")
-ZIndices :: enum i16 {
-    DimOverlay = 1,
-}
-
 layout_titlebar :: proc(frontend: ^Frontend) {
     ls := &frontend.medit.config.theme.layout_settings
     cs := &frontend.medit.config.theme.color_scheme
