@@ -24,6 +24,7 @@ Frontend :: struct {
     text_cache:         [FontId]^sdl_ttf.Text,
     fonts:              [FontId]Font,
     window_dimensions:  ui.Rect,
+    display_scale:      f32,
     client_area:        ui.ClientAreaState,
     titlebar:           TitlebarState,
     render_commands:    clay.ClayArray(clay.RenderCommand),
@@ -45,6 +46,9 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
         window_flags,
     )
     sdl_ensure(frontend.window != nil, "SDL_CreateWIndow") or_return
+
+    frontend.display_scale = sdl.GetWindowDisplayScale(frontend.window)
+    if frontend.display_scale <= 0 do frontend.display_scale = 1
 
     frontend.renderer = sdl.CreateRenderer(frontend.window, nil)
     sdl_ensure(frontend.renderer != nil, "SDL_CreateRenderer") or_return
@@ -307,7 +311,7 @@ layout_lorem_ipsum :: proc(frontend: ^Frontend) {
         },
     }) {
         clay.Text(LOREM_IPSUM, clay.TextConfig({
-            fontId = u16(FontId.Editor),
+            fontId = u16(FontId.Ui),
             textColor = to_clay_color(cs.titlebar_text_fg),
         }))
     }

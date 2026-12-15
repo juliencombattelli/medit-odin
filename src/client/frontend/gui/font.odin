@@ -189,6 +189,8 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     font_size, font_name, font_path, fallback_font_path, hinting := font_settings(frontend, font_id)
     font_face_index := 0
 
+    font_size *= frontend.display_scale // Scale to HiDPI and fractional displays
+
     if len(font_name) > 0 {
         path, index, found := _system_font_path(font_name, context.temp_allocator)
         fmt.eprintfln("Debug: %s _system_font_path: got '%s', %d, %v",
