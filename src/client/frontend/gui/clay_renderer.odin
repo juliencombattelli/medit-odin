@@ -204,7 +204,7 @@ measure_text :: proc "c" (
     sdl_ttf.SetFontSize(font.main, c.float(config.fontSize));
 
     width: c.int;
-    if (!sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, nil)) {
+    if text.length > 0 && !sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, nil) {
         sdl.LogError(c.int(sdl.LogPriority.ERROR), "Failed to measure text: %s", sdl.GetError());
     }
 
