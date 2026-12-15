@@ -8,6 +8,8 @@ import "core:strings"
 import sdl "vendor:sdl3"
 import sdl_ttf "vendor:sdl3/ttf"
 
+import "ext:clay"
+
 FontId :: enum {
     Ui,
     Editor,
@@ -68,8 +70,8 @@ PROP_HDPI :: sdl_ttf.PROP_FONT_CREATE_HORIZONTAL_DPI_NUMBER
 PROP_VDPI :: sdl_ttf.PROP_FONT_CREATE_VERTICAL_DPI_NUMBER
 PROP_FACE :: sdl_ttf.PROP_FONT_CREATE_FACE_NUMBER
 
-// TODO should be stored in config?
-DEFAULT_FONT_HDPI :: 96
+// At 72 DPI, a font size in points equals its size in pixels: the configured sizes are in pixels at 100% scale
+DEFAULT_FONT_HDPI :: 72
 DEFAULT_FONT_VDPI :: DEFAULT_FONT_HDPI
 
 FALLBACK_UI_FONT_PATH :: "asset/font/OpenSans-Regular.ttf"
@@ -187,6 +189,7 @@ frontend_load_font :: proc(frontend: ^Frontend, font_id: FontId) {
     font := &frontend.fonts[font_id]
 
     font_size, font_name, font_path, fallback_font_path, hinting := font_settings(frontend, font_id)
+    font_size *= frontend.display_scale
     font_face_index := 0
 
     if len(font_name) > 0 {
@@ -237,6 +240,17 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
     sdl_ttf.ClearFallbackFonts(font.main)
     sdl_ttf.CloseFont(font.main)
     sdl_ttf.CloseFont(font.emoji)
+    font.main = nil
+    font.emoji = nil
+}
+
+// Reopens the fonts at the current display scale
+frontend_reload_fonts :: proc(frontend: ^Frontend) {
+    for font_id in FontId {
+        frontend_unload_font(frontend, font_id)
+        frontend_load_font(frontend, font_id)
+    }
+    clay.ResetMeasureTextCache()
 }
 
 

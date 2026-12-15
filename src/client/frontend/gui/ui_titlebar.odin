@@ -90,11 +90,12 @@ WindowHit :: enum {
     ResizeLeft,
 }
 
-// `native_side_borders`: whether the left, right and bottom resize borders are provided by the native frame,
-// outside the window's client area (Windows), instead of being inside it (Linux, where the window is borderless).
+// `p` is in pixels, like the layout. `native_side_borders`: whether the left, right and bottom resize borders are
+// provided by the native frame, outside the window's client area (Windows), instead of being inside it (Linux, where
+// the window is borderless).
 // The top border is always inside, as the titlebar replaces the native one.
 window_hit_test :: proc "contextless" (frontend: ^Frontend, p: ui.Point, native_side_borders: bool) -> WindowHit {
-    layout := &frontend.medit.config.theme.layout_settings
+    layout := &frontend.layout
     window_flags := sdl.GetWindowFlags(frontend.window)
 
     if .FULLSCREEN in window_flags do return .Client
@@ -102,7 +103,7 @@ window_hit_test :: proc "contextless" (frontend: ^Frontend, p: ui.Point, native_
     // Resize borders take priority over the titlebar. A maximized window has none.
     if .MAXIMIZED not_in window_flags {
         w, h: c.int
-        sdl.GetWindowSize(frontend.window, &w, &h)
+        sdl.GetWindowSizeInPixels(frontend.window, &w, &h)
         border := layout.window_resize_border
         at_left   := p.x < border
         at_right  := p.x > int(w) - border
@@ -171,7 +172,7 @@ TITLEBAR_ICON_RATIO :: 3.2
 
 @(private="file")
 layout_titlebar_icon :: proc(frontend: ^Frontend, icon: TitlebarRegionKind) {
-    ls := &frontend.medit.config.theme.layout_settings
+    ls := &frontend.layout
     cs := &frontend.medit.config.theme.color_scheme
     ui_element := new(ui.CustomElementData, context.temp_allocator)
     ui_element.kind = to_ui_custom_element(icon)
@@ -199,7 +200,7 @@ layout_titlebar_ctrl_button :: proc(
     inactive_color: ui.Color,
     hovered_color:  ui.Color,
 ) {
-    ls := &frontend.medit.config.theme.layout_settings
+    ls := &frontend.layout
     cs := &frontend.medit.config.theme.color_scheme
     button_layout := clay.LayoutConfig{
         sizing = {
@@ -223,7 +224,7 @@ layout_titlebar_ctrl_button :: proc(
 }
 
 layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
-    ls := &frontend.medit.config.theme.layout_settings
+    ls := &frontend.layout
     cs := &frontend.medit.config.theme.color_scheme
     id := clay.ID(label)
     hovered := frontend.client_area.mouse.is_inside_window && clay.PointerOver(id)
@@ -243,7 +244,7 @@ layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
 
 @(private="file")
 layout_titlebar_menubar :: proc(frontend: ^Frontend) {
-    ls := &frontend.medit.config.theme.layout_settings
+    ls := &frontend.layout
     if clay.UI()({id = clay.ID("titlebar_menubar"),
         layout = {padding = {left = u16(ls.titlebar_menu_item_horiz_padding)}},
         floating = {
@@ -306,7 +307,7 @@ layout_titlebar_ctrl_buttons :: proc(frontend: ^Frontend) {
 
 @(private="file")
 layout_titlebar_dimming_overlay :: proc(frontend: ^Frontend) {
-    ls := &frontend.medit.config.theme.layout_settings
+    ls := &frontend.layout
     cs := &frontend.medit.config.theme.color_scheme
     corners := clay.CornerRadius{}
     if frontend_must_decorate_frame(frontend) {
@@ -333,7 +334,7 @@ layout_titlebar_dimming_overlay :: proc(frontend: ^Frontend) {
 }
 
 layout_titlebar :: proc(frontend: ^Frontend) {
-    ls := &frontend.medit.config.theme.layout_settings
+    ls := &frontend.layout
     cs := &frontend.medit.config.theme.color_scheme
     corners := clay.CornerRadius{}
     if frontend_must_decorate_frame(frontend) {

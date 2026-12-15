@@ -3,6 +3,7 @@ package gui
 
 import "core:c"
 import "core:fmt"
+import "core:math"
 
 import sdl "vendor:sdl3"
 import sdl_ttf "vendor:sdl3/ttf"
@@ -23,7 +24,15 @@ Frontend :: struct {
     text_engine:        ^sdl_ttf.TextEngine,
     text_cache:         [FontId]^sdl_ttf.Text,
     fonts:              [FontId]Font,
+    // In window coordinates, used to locate the window on screen
     window_dimensions:  ui.Rect,
+    // The layout and rendering are done in pixels: layout settings and fonts are scaled by the display scale
+    window_pixel_size:  ui.Point,
+    // Pixels per unit of window coordinates (above 1 on macOS/Wayland HiDPI displays, 1 on Windows/X11)
+    pixel_density:      f32,
+    // Pixels per unit of layout settings and font sizes (DPI scale on Windows/X11, includes the pixel density)
+    display_scale:      f32,
+    layout:             client.LayoutSettings,
     client_area:        ui.ClientAreaState,
     titlebar:           TitlebarState,
     render_commands:    clay.ClayArray(clay.RenderCommand),
@@ -34,7 +43,7 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     sdl_ensure(sdl.Init({.VIDEO}), "SDL_Init") or_return
 
-    window_flags := sdl.WindowFlags{.HIDDEN, .RESIZABLE, .BORDERLESS, .TRANSPARENT}
+    window_flags := sdl.WindowFlags{.HIDDEN, .RESIZABLE, .BORDERLESS, .TRANSPARENT, .HIGH_PIXEL_DENSITY}
 
     disable_borderless_window_on_wsl_with_x11(&window_flags)
 
@@ -45,6 +54,17 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
         window_flags,
     )
     sdl_ensure(frontend.window != nil, "SDL_CreateWIndow") or_return
+
+    frontend_update_scale(frontend)
+    // The configured size is in pixels at 100% scale, while window coordinates are already scaled by the pixel density
+    window_coords_scale := frontend.display_scale / frontend.pixel_density
+    if window_coords_scale != 1 {
+        sdl.SetWindowSize(
+            frontend.window,
+            c.int(math.round(f32(frontend.medit.config.window_width) * window_coords_scale)),
+            c.int(math.round(f32(frontend.medit.config.window_height) * window_coords_scale)),
+        )
+    }
 
     frontend.renderer = sdl.CreateRenderer(frontend.window, nil)
     sdl_ensure(frontend.renderer != nil, "SDL_CreateRenderer") or_return
@@ -90,6 +110,10 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     #partial switch event.type {
     case .QUIT: frontend.medit.running = false
     case .WINDOW_RESIZED:
+    case .WINDOW_DISPLAY_SCALE_CHANGED, .WINDOW_PIXEL_SIZE_CHANGED:
+        if frontend_update_scale(frontend) {
+            frontend_reload_fonts(frontend)
+        }
     case .KEY_DOWN:
         keybind_event := key_translate_event(event)
         if handled := kb.handle_event(&frontend.medit.keybinds, &keybind_event); handled == true do break
@@ -164,8 +188,8 @@ frontend_get_mouse_state :: proc(frontend: ^Frontend) -> ui.MouseButtons {
     gx, gy: c.float
     mouse_buttons := sdl.GetGlobalMouseState(&gx, &gy)
 
-    mouse_state.cursor_pos.x = int(gx - c.float(w.pos.x))
-    mouse_state.cursor_pos.y = int(gy - c.float(w.pos.y))
+    mouse_state.cursor_pos.x = int((gx - c.float(w.pos.x)) * frontend.pixel_density)
+    mouse_state.cursor_pos.y = int((gy - c.float(w.pos.y)) * frontend.pixel_density)
 
     // Whether the pointer is over the window, titlebar included:
     // - Windows: SDL loses mouse focus over the titlebar, since the hit test makes it a non-client area,
@@ -194,7 +218,59 @@ frontend_update_window_dimensions :: proc(frontend: ^Frontend) {
         pos = {int(wx), int(wy)},
         size = {int(ww), int(wh)},
     }
-    clay.SetLayoutDimensions(ui.to_clay_dimensions(frontend.window_dimensions.size))
+    pw, ph: c.int
+    sdl.GetWindowSizeInPixels(frontend.window, &pw, &ph)
+    frontend.window_pixel_size = {int(pw), int(ph)}
+    clay.SetLayoutDimensions(ui.to_clay_dimensions(frontend.window_pixel_size))
+}
+
+// Returns whether the display scale changed
+frontend_update_scale :: proc(frontend: ^Frontend) -> (changed: bool) {
+    pixel_density := sdl.GetWindowPixelDensity(frontend.window)
+    if pixel_density <= 0 do pixel_density = 1
+    display_scale := sdl.GetWindowDisplayScale(frontend.window)
+    if display_scale <= 0 do display_scale = 1
+
+    changed = display_scale != frontend.display_scale
+    frontend.pixel_density = pixel_density
+    frontend.display_scale = display_scale
+    frontend.layout = scale_layout_settings(frontend.medit.config.theme.layout_settings, display_scale)
+    return
+}
+
+frontend_window_to_pixels :: proc "contextless" (frontend: ^Frontend, p: ui.Point) -> ui.Point {
+    return {int(f32(p.x) * frontend.pixel_density), int(f32(p.y) * frontend.pixel_density)}
+}
+
+// Scales a length given in pixels at 100% scale
+frontend_scaled :: proc "contextless" (frontend: ^Frontend, v: int) -> int {
+    return scaled(v, frontend.display_scale)
+}
+
+@(private="file")
+scaled :: proc "contextless" (v: int, scale: f32) -> int {
+    return int(math.round(f32(v) * scale))
+}
+
+@(private="file")
+scale_layout_settings :: proc(ls: client.LayoutSettings, scale: f32) -> client.LayoutSettings {
+    s := ls
+    s.titlebar_height                   = scaled(ls.titlebar_height, scale)
+    s.titlebar_button_width             = scaled(ls.titlebar_button_width, scale)
+    s.titlebar_menu_item_rounded_corner = scaled(ls.titlebar_menu_item_rounded_corner, scale)
+    s.titlebar_menu_item_horiz_padding  = scaled(ls.titlebar_menu_item_horiz_padding, scale)
+    s.window_resize_border              = scaled(ls.window_resize_border, scale)
+    s.window_rounded_corner             = scaled(ls.window_rounded_corner, scale)
+    s.scrollbar_size                    = scaled(ls.scrollbar_size, scale)
+    s.scrollbar_corner_radius           = scaled(ls.scrollbar_corner_radius, scale)
+    s.panels_gap                        = scaled(ls.panels_gap, scale)
+    s.panels_corner_radius = {
+        top_feft     = ls.panels_corner_radius.top_feft * scale,
+        top_right    = ls.panels_corner_radius.top_right * scale,
+        bottom_left  = ls.panels_corner_radius.bottom_left * scale,
+        bottom_right = ls.panels_corner_radius.bottom_right * scale,
+    }
+    return s
 }
 
 frontend_update_mouse_state :: proc(frontend: ^Frontend) {
@@ -225,7 +301,7 @@ ZIndices :: enum i16 {
 }
 
 frontend_layout_window :: proc(frontend: ^Frontend) {
-    ls := &frontend.medit.config.theme.layout_settings
+    ls := &frontend.layout
     cs := &frontend.medit.config.theme.color_scheme
 
     borders := clay.BorderElementConfig{}
@@ -233,7 +309,7 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
     if frontend_must_decorate_frame(frontend) {
         borders = {
             color = to_clay_color(cs.window_outline),
-            width = clay.BorderOutside(1),
+            width = clay.BorderOutside(u16(max(1, frontend_scaled(frontend, 1)))),
         }
         corners = clay.CornerRadiusAll(c.float(ls.window_rounded_corner))
     }
@@ -303,11 +379,11 @@ layout_lorem_ipsum :: proc(frontend: ^Frontend) {
                 width = clay.SizingGrow({}),
                 height = clay.SizingGrow({}),
             },
-            padding = clay.PaddingAll(16),
+            padding = clay.PaddingAll(u16(frontend_scaled(frontend, 16))),
         },
     }) {
         clay.Text(LOREM_IPSUM, clay.TextConfig({
-            fontId = u16(FontId.Editor),
+            fontId = u16(FontId.Ui),
             textColor = to_clay_color(cs.titlebar_text_fg),
         }))
     }

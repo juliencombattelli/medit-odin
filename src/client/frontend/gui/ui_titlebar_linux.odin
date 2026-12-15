@@ -101,12 +101,12 @@ titlebar_on_mouse_button_down :: proc(frontend: ^Frontend, event: ^sdl.MouseButt
     t := &frontend.titlebar
     switch event.button {
     case sdl.BUTTON_LEFT:
-        if window_hit_test(frontend, pos, native_side_borders = false) != .Caption do return
+        if window_hit_test(frontend, frontend_window_to_pixels(frontend, pos), native_side_borders = false) != .Caption do return
         if titlebar_is_double_click(t, event.timestamp, pos) {
             titlebar_toggle_maximize(frontend)
         }
     case sdl.BUTTON_RIGHT:
-        if pos.y >= frontend.medit.config.theme.layout_settings.titlebar_height do return
+        if frontend_window_to_pixels(frontend, pos).y >= frontend.layout.titlebar_height do return
         sdl.ShowWindowSystemMenu(frontend.window, c.int(pos.x), c.int(pos.y))
     case:
         return
@@ -152,7 +152,7 @@ handle_sdl_window_hit_test :: proc "c" (
     frontend := cast(^Frontend)_data
     area := ui.Point{int(_area.x), int(_area.y)}
 
-    hit_test := HIT_TEST_RESULTS[window_hit_test(frontend, area, native_side_borders = false)]
+    hit_test := HIT_TEST_RESULTS[window_hit_test(frontend, frontend_window_to_pixels(frontend, area), native_side_borders = false)]
 
     // Report NORMAL while a double-click is possible, so the second click doesn't start a move:
     // - X11: a WM move started by it keeps the pointer grabbed once maximized.

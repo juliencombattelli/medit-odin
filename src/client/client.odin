@@ -87,7 +87,7 @@ default_config :: proc() -> Config {
     return {
         window_width = 800,
         window_height = 600,
-        ui_font_size = 12,
+        ui_font_size = 16,
         ui_font_name = DEFAULT_UI_FONT_NAME,
         editor_font_size = 14,
         editor_font_name = DEFAULT_EDITOR_FONT_NAME,
