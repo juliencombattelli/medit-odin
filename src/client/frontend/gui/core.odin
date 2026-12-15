@@ -245,10 +245,12 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
             sizing = {
                 height = clay.SizingGrow({}),
                 width = clay.SizingGrow({}),
-            }
+            },
+            layoutDirection = .TopToBottom,
         }
     }) {
         layout_titlebar(frontend)
+        layout_lorem_ipsum(frontend)
     }
 
     if clay.UI()({id = clay.ID("window_frame_outline"),
@@ -277,4 +279,36 @@ frontend_must_decorate_frame :: proc(frontend: ^Frontend) -> bool {
         }
     }
     return false
+}
+
+
+LOREM_IPSUM :: """
+    Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dapibus laoreet odio. Pellentesque facilisis sagittis ex mollis congue. Mauris posuere condimentum laoreet. Nunc non placerat mauris. Vestibulum eu nibh ac felis commodo auctor tempus et ante. Cras laoreet laoreet metus, ac tincidunt odio fermentum blandit. Curabitur nec blandit velit. Aenean sodales elit eget lacus aliquam, feugiat lacinia risus scelerisque. Duis posuere rutrum ex eget varius. Integer interdum et dolor sed viverra. Morbi pulvinar metus eu neque bibendum porta a rhoncus lectus. Sed lectus nisl, convallis tristique vulputate id, porta quis orci. Donec sit amet velit mauris. Praesent iaculis, libero ut convallis vulputate, metus nisl cursus nisi, quis euismod diam tortor at augue. Aliquam ac ante nisl. Morbi quam orci, porta commodo feugiat at, posuere eget purus.
+
+    Proin varius eros eget mi bibendum pulvinar. Maecenas ut porta erat. Donec nec sodales mi. Cras rhoncus nisi sit amet eros pellentesque, vel scelerisque quam venenatis. Pellentesque aliquet sapien nec mi porttitor semper. Nullam accumsan, felis sed vestibulum gravida, est magna efficitur orci, non vulputate mi mauris at erat. Mauris tincidunt bibendum lectus. Suspendisse potenti. In hac habitasse platea dictumst. Nunc egestas eros eget sapien lobortis, at aliquam sapien luctus. Vestibulum id diam quis urna posuere mattis ut non mauris. Donec bibendum sem non lorem interdum, sed pellentesque odio vestibulum. Phasellus volutpat convallis risus eget gravida.
+
+    Nam vel nulla sed arcu feugiat porta. Praesent nec odio eget nunc cursus convallis cursus nec nunc. Vivamus sem mauris, malesuada at semper a, bibendum facilisis elit. Nunc aliquet et orci feugiat vestibulum. Etiam a pellentesque arcu. Integer enim odio, luctus eu mauris a, porta varius felis. Etiam nec sem mattis, ullamcorper purus nec, tincidunt nisi.
+
+    Sed augue mi, dictum eget enim a, auctor ultrices ligula. Duis mattis ipsum vitae risus finibus, ut eleifend massa rhoncus. Proin at ullamcorper odio, eget porttitor neque. Fusce maximus vestibulum elit sit amet lobortis. Praesent vel leo ultrices, tristique nulla eget, auctor massa. Nulla pretium leo sapien, id porttitor nisi pretium in. Aenean ornare est odio, ac interdum orci varius pulvinar. Etiam rhoncus scelerisque nibh eget ultrices. Integer finibus quis nunc ut euismod. Sed tristique vestibulum metus at fermentum. Aliquam tempus neque eget erat tincidunt, vitae pharetra nisl scelerisque.
+
+    Cras gravida erat vitae lorem venenatis gravida. Aliquam lacinia consectetur neque, a facilisis enim consectetur in. Quisque a odio molestie, ultricies augue tempor, aliquet erat. Nunc imperdiet nisi vitae nunc vehicula accumsan. Sed pharetra consequat risus id fringilla. Phasellus convallis at nunc a lobortis. Nam gravida, ante eu fringilla placerat, eros lorem ullamcorper ante, vel vulputate velit sem vel enim. Quisque odio orci, vehicula ut justo congue, mollis consequat dui. Etiam eu nisi lorem.
+    """
+
+
+layout_lorem_ipsum :: proc(frontend: ^Frontend) {
+    cs := &frontend.medit.config.theme.color_scheme
+    if clay.UI()({id = clay.ID("lorem_ipsum"),
+        layout = {
+            sizing = {
+                width = clay.SizingGrow({}),
+                height = clay.SizingGrow({}),
+            },
+            padding = clay.PaddingAll(16),
+        },
+    }) {
+        clay.Text(LOREM_IPSUM, clay.TextConfig({
+            fontId = u16(FontId.Editor),
+            textColor = to_clay_color(cs.titlebar_text_fg),
+        }))
+    }
 }
