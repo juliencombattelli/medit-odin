@@ -68,8 +68,8 @@ PROP_HDPI :: sdl_ttf.PROP_FONT_CREATE_HORIZONTAL_DPI_NUMBER
 PROP_VDPI :: sdl_ttf.PROP_FONT_CREATE_VERTICAL_DPI_NUMBER
 PROP_FACE :: sdl_ttf.PROP_FONT_CREATE_FACE_NUMBER
 
-// TODO should be stored in config?
-DEFAULT_FONT_HDPI :: 96
+// At 72 DPI using SDL3, font sizes in points equal pixels: config font sizes are in pixels.
+DEFAULT_FONT_HDPI :: 72
 DEFAULT_FONT_VDPI :: DEFAULT_FONT_HDPI
 
 FALLBACK_UI_FONT_PATH :: "asset/font/OpenSans-Regular.ttf"
