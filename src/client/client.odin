@@ -15,6 +15,7 @@ ColorScheme :: struct {
     tab_bar_bg: ui.Color,
     tab_bar_bg_hovered: ui.Color,
     tab_bar_bg_displayed: ui.Color,
+    dragged_tab_transparency: u8,
     bottom_panel_bg: ui.Color,
     panel_border: ui.Color,
     scrollbar_thumb_inactive: ui.Color,
@@ -34,7 +35,6 @@ ColorScheme :: struct {
 }
 
 LayoutSettings :: struct {
-    dragged_tab_transparency: u8,
     titlebar_height: int,
     titlebar_button_width: int,
     titlebar_menu_item_rounded_corner: int,
@@ -45,10 +45,10 @@ LayoutSettings :: struct {
     scrollbar_corner_radius: int,
     panels_gap: int,
     panels_corner_radius: struct {
-        top_feft: f32,
-        top_right: f32,
-        bottom_left: f32,
-        bottom_right: f32,
+        top_left: int,
+        top_right: int,
+        bottom_left: int,
+        bottom_right: int,
     },
 }
 
@@ -105,6 +105,7 @@ default_config :: proc() -> Config {
                 tab_bar_bg_hovered = ui.color_from_u32(0x1F1F1FFF),
                 // TODO dark blue while we don't have the accent bar
                 tab_bar_bg_displayed = ui.color_from_u32(0x00001FFF),
+                dragged_tab_transparency = 0x9F,
                 bottom_panel_bg = ui.color_from_u32(0x181818FF),
                 panel_border = ui.color_from_u32(0x2B2B2BFF),
                 scrollbar_thumb_inactive = ui.color_from_u32(0xFFFFFF1F),
@@ -125,7 +126,6 @@ default_config :: proc() -> Config {
             layout_settings = {
                 scrollbar_corner_radius = 6,
                 scrollbar_size = 12,
-                dragged_tab_transparency = 0x9F,
                 panels_gap = 8,
                 panels_corner_radius = {8, 8, 8, 8},
                 titlebar_height = 42,
