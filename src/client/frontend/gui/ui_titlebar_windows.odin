@@ -132,8 +132,11 @@ custom_wndproc :: proc "system" (
     case windows.WM_NCCALCSIZE:
         if wparam != 0 {
             p := cast(^windows.NCCALCSIZE_PARAMS)rawptr(uintptr(lparam))
-            frame_x := windows.GetSystemMetrics(windows.SM_CXFRAME) + windows.GetSystemMetrics(windows.SM_CXPADDEDBORDER)
-            frame_y := windows.GetSystemMetrics(windows.SM_CYFRAME) + windows.GetSystemMetrics(windows.SM_CXPADDEDBORDER)
+            // Frame metrics for the DPI of the monitor the window is on, GetSystemMetrics using the primary one's
+            dpi := windows.GetDpiForWindow(hwnd)
+            padded_border := windows.GetSystemMetricsForDpi(windows.SM_CXPADDEDBORDER, dpi)
+            frame_x := windows.GetSystemMetricsForDpi(windows.SM_CXFRAME, dpi) + padded_border
+            frame_y := windows.GetSystemMetricsForDpi(windows.SM_CYFRAME, dpi) + padded_border
             maximized := windows.IsZoomed(hwnd)
             p.rgrc[0].left += frame_x
             p.rgrc[0].right -= frame_x
