@@ -259,7 +259,8 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
     if frontend_must_decorate_frame(frontend) {
         borders = {
             color = to_clay_color(cs.window_outline),
-            width = clay.BorderOutside(1),
+            // 1px for scale <200%, 2px for scale >=200%
+            width = clay.BorderOutside(u16(max(1, math.floor(frontend.display_scale)))),
         }
         corners = clay.CornerRadiusAll(c.float(lm.window_corner_radius))
     }
@@ -329,7 +330,7 @@ layout_lorem_ipsum :: proc(frontend: ^Frontend) {
                 width = clay.SizingGrow({}),
                 height = clay.SizingGrow({}),
             },
-            padding = clay.PaddingAll(16),
+            padding = clay.PaddingAll(u16(math.round(16 * frontend.display_scale))),
         },
     }) {
         clay.Text(LOREM_IPSUM, clay.TextConfig({
