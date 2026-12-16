@@ -227,9 +227,13 @@ layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
     cs := &frontend.medit.config.theme.color_scheme
     id := clay.ID(label)
     hovered := frontend.client_area.mouse.is_inside_window && clay.PointerOver(id)
-    padding := u16(lm.titlebar_menu_item_horiz_half_padding)
+    padding_h := u16(lm.titlebar_menu_item_horiz_padding)
+    padding_v := u16(lm.titlebar_menu_item_vert_padding)
     if clay.UI()({id = id,
-        layout = {padding = {left = padding, right = padding}},
+        layout = {padding = {
+            left = padding_h, right = padding_h,
+            top = padding_v, bottom = padding_v,
+        }},
         backgroundColor = hovered ? to_clay_color(cs.titlebar_menu_item_hovered) : {},
         cornerRadius = clay.CornerRadiusAll(c.float(lm.titlebar_menu_item_corner_radius)),
     }) {
@@ -245,7 +249,7 @@ layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
 layout_titlebar_menubar :: proc(frontend: ^Frontend) {
     lm := &frontend.layout_metrics
     if clay.UI()({id = clay.ID("titlebar_menubar"),
-        layout = {padding = {left = u16(lm.titlebar_menu_item_horiz_half_padding * 2)}},
+        layout = {padding = {left = u16(lm.titlebar_menu_item_horiz_padding * 2)}},
         floating = {
             attachTo = .Parent,
             attachment = {element = .LeftCenter, parent = .LeftCenter},
