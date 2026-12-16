@@ -231,7 +231,7 @@ layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
     if clay.UI()({id = id,
         layout = {padding = {left = padding, right = padding}},
         backgroundColor = hovered ? to_clay_color(cs.titlebar_menu_item_hovered) : {},
-        cornerRadius = clay.CornerRadiusAll(c.float(lm.titlebar_menu_item_rounded_corner)),
+        cornerRadius = clay.CornerRadiusAll(c.float(lm.titlebar_menu_item_corner_radius)),
     }) {
         titlebar_mark_region(frontend, id, .Interactive)
         clay.Text(label, clay.TextConfig({
