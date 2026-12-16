@@ -33,21 +33,6 @@ Frontend :: struct {
     layout_metrics:     client.LayoutMetrics, // Scaled to the current display, in pixels
 }
 
-scale_layout_metrics :: proc(
-    layout: client.LayoutMetrics,
-    scale: f32,
-) -> client.LayoutMetrics {
-    scaled := layout
-    for field in reflect.struct_fields_zipped(client.LayoutMetrics) {
-        field_ptr := rawptr(uintptr(&scaled) + field.offset)
-        switch field.type.id {
-        case int: (^int)(field_ptr)^ = int(math.round(f32((^int)(field_ptr)^) * scale))
-        case:     panic(fmt.tprintf("LayoutMetrics.%s: unsupported type %v", field.name, field.type.id))
-        }
-    }
-    return scaled
-}
-
 frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
     defer if !ok do frontend_destroy(frontend)
 
@@ -65,12 +50,7 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
     )
     sdl_ensure(frontend.window != nil, "SDL_CreateWIndow") or_return
 
-    frontend.display_scale = sdl.GetWindowDisplayScale(frontend.window)
-    if frontend.display_scale <= 0 do frontend.display_scale = 1
-    frontend.layout_metrics = scale_layout_metrics(
-        frontend.medit.config.theme.layout_metrics,
-        frontend.display_scale,
-    )
+    frontend_update_scale(frontend)
 
     frontend.renderer = sdl.CreateRenderer(frontend.window, nil)
     sdl_ensure(frontend.renderer != nil, "SDL_CreateRenderer") or_return
@@ -91,6 +71,30 @@ frontend_destroy :: proc(frontend: ^Frontend) {
 frontend_show :: proc(frontend: ^Frontend) -> (ok: bool) {
     sdl_ensure(sdl.ShowWindow(frontend.window), "") or_return
     return true
+}
+
+scale_layout_metrics :: proc(
+    layout: client.LayoutMetrics,
+    scale: f32,
+) -> client.LayoutMetrics {
+    scaled := layout
+    for field in reflect.struct_fields_zipped(client.LayoutMetrics) {
+        field_ptr := rawptr(uintptr(&scaled) + field.offset)
+        switch field.type.id {
+        case int: (^int)(field_ptr)^ = int(math.round(f32((^int)(field_ptr)^) * scale))
+        case:     panic(fmt.tprintf("LayoutMetrics.%s: unsupported type %v", field.name, field.type.id))
+        }
+    }
+    return scaled
+}
+
+frontend_update_scale :: proc(frontend: ^Frontend) -> (changed: bool) {
+    scale := sdl.GetWindowDisplayScale(frontend.window)
+    if scale <= 0 do scale = 1
+    changed = scale != frontend.display_scale
+    frontend.display_scale = scale
+    frontend.layout_metrics = scale_layout_metrics(frontend.medit.config.theme.layout_metrics, scale)
+    return
 }
 
 EventReaction :: enum {
@@ -116,6 +120,8 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
     #partial switch event.type {
     case .QUIT: frontend.medit.running = false
     case .WINDOW_RESIZED:
+    case .WINDOW_DISPLAY_SCALE_CHANGED:
+        if frontend_update_scale(frontend) do frontend_reload_fonts(frontend)
     case .KEY_DOWN:
         keybind_event := key_translate_event(event)
         if handled := kb.handle_event(&frontend.medit.keybinds, &keybind_event); handled == true do break

@@ -8,6 +8,8 @@ import "core:strings"
 import sdl "vendor:sdl3"
 import sdl_ttf "vendor:sdl3/ttf"
 
+import "ext:clay"
+
 FontId :: enum {
     Ui,
     Editor,
@@ -241,6 +243,13 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
     sdl_ttf.CloseFont(font.emoji)
 }
 
+frontend_reload_fonts :: proc(frontend: ^Frontend) {
+    for font_id in FontId {
+        frontend_unload_font(frontend, font_id)
+        frontend_load_font(frontend, font_id)
+    }
+    clay.ResetMeasureTextCache()
+}
 
 // **Note about emoji**
 // A fallback font is used to render emoji. As we want emoji to fit in a grid
