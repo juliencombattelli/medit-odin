@@ -34,27 +34,25 @@ ColorScheme :: struct {
     window_outline: ui.Color,
 }
 
-LayoutSettings :: struct {
+LayoutMetrics :: struct {
+    window_resize_border: int,
+    window_corner_radius: int,
     titlebar_height: int,
     titlebar_button_width: int,
     titlebar_menu_item_rounded_corner: int,
     titlebar_menu_item_horiz_padding: int,
-    window_resize_border: int,
-    window_rounded_corner: int,
     scrollbar_size: int,
     scrollbar_corner_radius: int,
     panels_gap: int,
-    panels_corner_radius: struct {
-        top_left: int,
-        top_right: int,
-        bottom_left: int,
-        bottom_right: int,
-    },
+    panels_corner_radius_top_left: int,
+    panels_corner_radius_top_right: int,
+    panels_corner_radius_bottom_left: int,
+    panels_corner_radius_bottom_right: int,
 }
 
 Theme :: struct {
     color_scheme: ColorScheme,
-    layout_settings: LayoutSettings,
+    layout_metrics: LayoutMetrics,
 }
 
 Config :: struct {
@@ -123,17 +121,20 @@ default_config :: proc() -> Config {
                 titlebar_dimming_overlay = ui.color_from_u32(0x18181880),
                 window_outline = ui.color_from_u32(0x3F3F3FFF)
             },
-            layout_settings = {
-                scrollbar_corner_radius = 6,
-                scrollbar_size = 12,
-                panels_gap = 8,
-                panels_corner_radius = {8, 8, 8, 8},
+            layout_metrics = {
+                window_resize_border = 8,
+                window_corner_radius = 12,
                 titlebar_height = 42,
                 titlebar_button_width = 56,
-                window_resize_border = 8,
-                window_rounded_corner = 12,
                 titlebar_menu_item_rounded_corner = 6,
                 titlebar_menu_item_horiz_padding = 16,
+                scrollbar_size = 12,
+                scrollbar_corner_radius = 6,
+                panels_gap = 8,
+                panels_corner_radius_top_left = 8,
+                panels_corner_radius_top_right = 8,
+                panels_corner_radius_bottom_left = 8,
+                panels_corner_radius_bottom_right = 8,
             },
         },
     }

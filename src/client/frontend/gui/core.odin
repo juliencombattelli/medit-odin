@@ -3,6 +3,8 @@ package gui
 
 import "core:c"
 import "core:fmt"
+import "core:math"
+import "core:reflect"
 
 import sdl "vendor:sdl3"
 import sdl_ttf "vendor:sdl3/ttf"
@@ -28,6 +30,22 @@ Frontend :: struct {
     client_area:        ui.ClientAreaState,
     titlebar:           TitlebarState,
     render_commands:    clay.ClayArray(clay.RenderCommand),
+    layout_metrics:     client.LayoutMetrics, // Scaled to the current display, in pixels
+}
+
+scale_layout_metrics :: proc(
+    layout: client.LayoutMetrics,
+    scale: f32,
+) -> client.LayoutMetrics {
+    scaled := layout
+    for field in reflect.struct_fields_zipped(client.LayoutMetrics) {
+        field_ptr := rawptr(uintptr(&scaled) + field.offset)
+        switch field.type.id {
+        case int: (^int)(field_ptr)^ = int(math.round(f32((^int)(field_ptr)^) * scale))
+        case:     panic(fmt.tprintf("LayoutMetrics.%s: unsupported type %v", field.name, field.type.id))
+        }
+    }
+    return scaled
 }
 
 frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
@@ -49,6 +67,10 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     frontend.display_scale = sdl.GetWindowDisplayScale(frontend.window)
     if frontend.display_scale <= 0 do frontend.display_scale = 1
+    frontend.layout_metrics = scale_layout_metrics(
+        frontend.medit.config.theme.layout_metrics,
+        frontend.display_scale,
+    )
 
     frontend.renderer = sdl.CreateRenderer(frontend.window, nil)
     sdl_ensure(frontend.renderer != nil, "SDL_CreateRenderer") or_return
@@ -229,7 +251,7 @@ ZIndices :: enum i16 {
 }
 
 frontend_layout_window :: proc(frontend: ^Frontend) {
-    ls := &frontend.medit.config.theme.layout_settings
+    lm := &frontend.layout_metrics
     cs := &frontend.medit.config.theme.color_scheme
 
     borders := clay.BorderElementConfig{}
@@ -239,7 +261,7 @@ frontend_layout_window :: proc(frontend: ^Frontend) {
             color = to_clay_color(cs.window_outline),
             width = clay.BorderOutside(1),
         }
-        corners = clay.CornerRadiusAll(c.float(ls.window_rounded_corner))
+        corners = clay.CornerRadiusAll(c.float(lm.window_corner_radius))
     }
 
     if clay.UI()({id = clay.ID("window_frame"),

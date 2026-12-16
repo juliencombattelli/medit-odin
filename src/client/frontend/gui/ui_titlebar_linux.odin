@@ -97,6 +97,7 @@ titlebar_on_hit_test_event :: proc(frontend: ^Frontend, timestamp_ns: u64) {
 //   event, as Wayland requires.
 @(private="file")
 titlebar_on_mouse_button_down :: proc(frontend: ^Frontend, event: ^sdl.MouseButtonEvent) {
+    lm := &frontend.layout_metrics
     pos := ui.Point{int(event.x), int(event.y)}
     t := &frontend.titlebar
     switch event.button {
@@ -106,7 +107,7 @@ titlebar_on_mouse_button_down :: proc(frontend: ^Frontend, event: ^sdl.MouseButt
             titlebar_toggle_maximize(frontend)
         }
     case sdl.BUTTON_RIGHT:
-        if pos.y >= frontend.medit.config.theme.layout_settings.titlebar_height do return
+        if pos.y >= lm.titlebar_height do return
         sdl.ShowWindowSystemMenu(frontend.window, c.int(pos.x), c.int(pos.y))
     case:
         return
