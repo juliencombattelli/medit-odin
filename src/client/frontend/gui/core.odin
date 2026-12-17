@@ -43,12 +43,8 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     disable_borderless_window_on_wsl_with_x11(&window_flags)
 
-    frontend.window = sdl.CreateWindow(
-        "medit",
-        c.int(frontend.medit.config.window_width),
-        c.int(frontend.medit.config.window_height),
-        window_flags,
-    )
+    w, h := initial_window_size(&frontend.medit.config)
+    frontend.window = sdl.CreateWindow("medit", w, h, window_flags)
     sdl_ensure(frontend.window != nil, "SDL_CreateWIndow") or_return
 
     frontend_update_scale(frontend)
@@ -61,6 +57,31 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
     frontend_clay_init(frontend)
 
     return true
+}
+
+// The configured window size, in pixels at 100% scale like the layout metrics, scaled to the display and in
+// window coordinates. Computed before creating the window: window managers place a new window from its creation
+// geometry, and may ignore a later move (e.g. WSLg).
+// Window coordinates are pixels / pixel density, and the display scale is pixel density * content scale, so:
+// config * display scale / pixel density = config * content scale, known before any window exists.
+// Only done at startup: on later scale changes, Windows resizes the window itself (WM_DPICHANGED) and on
+// Wayland/macOS its size in window coordinates already follows the scale.
+@(private="file")
+initial_window_size :: proc(config: ^client.Config) -> (w, h: c.int) {
+    // A window created without a position is centered on the primary display
+    display := sdl.GetPrimaryDisplay()
+    scale := sdl.GetDisplayContentScale(display)
+    if scale <= 0 do scale = 1
+    w = c.int(math.round(f32(config.window_width) * scale))
+    h = c.int(math.round(f32(config.window_height) * scale))
+
+    // Keep the window within the screen, minus taskbars and docks, on small or highly scaled displays
+    bounds: sdl.Rect
+    if sdl.GetDisplayUsableBounds(display, &bounds) {
+        w = min(w, bounds.w)
+        h = min(h, bounds.h)
+    }
+    return
 }
 
 frontend_destroy :: proc(frontend: ^Frontend) {

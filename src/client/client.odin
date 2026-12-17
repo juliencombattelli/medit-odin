@@ -57,6 +57,7 @@ Theme :: struct {
 }
 
 Config :: struct {
+    // Window and font sizes are in pixels at 100% scale: they are scaled to the display
     window_width: int,
     window_height: int,
     ui_font_size: f32,
