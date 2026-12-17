@@ -89,7 +89,7 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
             text_str := string(config.stringContents.chars[:config.stringContents.length])
             top_overflow := text_top_overflow(font, text_str)
 
-            sdl_ttf.DrawRendererText(text, rect.x, math.round(baseline - ascent - top_overflow))
+            text_engine_draw(frontend.text_engine, text, rect.x, math.round(baseline - ascent - top_overflow))
         case .Border:
             config := &rcmd.renderData.border
 

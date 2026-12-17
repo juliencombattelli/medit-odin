@@ -82,6 +82,22 @@ FONT_FACE_TYPE :: enum u32 {
     RAW_CFF             = 7,
 }
 
+PIXEL_GEOMETRY :: enum u32 {
+    FLAT = 0,
+    RGB  = 1,
+    BGR  = 2,
+}
+
+RENDERING_MODE :: enum u32 {
+    DEFAULT           = 0,
+    ALIASED           = 1,
+    GDI_CLASSIC       = 2,
+    GDI_NATURAL       = 3,
+    NATURAL           = 4,
+    NATURAL_SYMMETRIC = 5,
+    OUTLINE           = 6,
+}
+
 FONT_FILE_TYPE :: enum u32 {
     UNKNOWN             = 0,
     CFF                 = 1,
@@ -118,7 +134,8 @@ IFactory_VTable :: struct {
     CreateFontFileReference:        rawptr,
     CreateCustomFontFileReference:  rawptr,
     CreateFontFace:                 rawptr,
-    CreateRenderingParams:          rawptr,
+    // Default parameters for the primary monitor, from the user's ClearType settings
+    CreateRenderingParams:          proc "system" (this: ^IFactory, renderingParams: ^^IRenderingParams) -> HRESULT,
     CreateMonitorRenderingParams:   rawptr,
     CreateCustomRenderingParams:    rawptr,
     RegisterFontFileLoader:         rawptr,
@@ -261,6 +278,34 @@ ILocalFontFileLoader_VTable :: struct {
     // `filePathSize` includes the null terminator
     GetFilePathFromKey:       proc "system" (this: ^ILocalFontFileLoader, fontFileReferenceKey: rawptr, fontFileReferenceKeySize: u32, filePath: [^]WCHAR, filePathSize: u32) -> HRESULT,
     GetLastWriteTimeFromKey:  proc "system" (this: ^ILocalFontFileLoader, fontFileReferenceKey: rawptr, fontFileReferenceKeySize: u32, lastWriteTime: ^FILETIME) -> HRESULT,
+}
+
+IRenderingParams_UUID_STRING :: "2F0DA53A-2ADD-47CD-82EE-D9EC34688E75"
+IRenderingParams_UUID := &IID{0x2F0DA53A, 0x2ADD, 0x47CD, {0x82, 0xEE, 0xD9, 0xEC, 0x34, 0x68, 0x8E, 0x75}}
+IRenderingParams :: struct #raw_union {
+    #subtype iunknown: IUnknown,
+    using idwriterenderingparams_vtable: ^IRenderingParams_VTable,
+}
+IRenderingParams_VTable :: struct {
+    using iunknown_vtable: IUnknown_VTable,
+    GetGamma:            proc "system" (this: ^IRenderingParams) -> f32,
+    // ClearType contrast enhancement
+    GetEnhancedContrast: proc "system" (this: ^IRenderingParams) -> f32,
+    GetClearTypeLevel:   proc "system" (this: ^IRenderingParams) -> f32,
+    GetPixelGeometry:    proc "system" (this: ^IRenderingParams) -> PIXEL_GEOMETRY,
+    GetRenderingMode:    proc "system" (this: ^IRenderingParams) -> RENDERING_MODE,
+}
+
+// dwrite_1.h
+IRenderingParams1_UUID_STRING :: "94413CF4-A6FC-4248-8B50-6674348FCAD3"
+IRenderingParams1_UUID := &IID{0x94413CF4, 0xA6FC, 0x4248, {0x8B, 0x50, 0x66, 0x74, 0x34, 0x8F, 0xCA, 0xD3}}
+IRenderingParams1 :: struct #raw_union {
+    #subtype idwriterenderingparams: IRenderingParams,
+    using idwriterenderingparams1_vtable: ^IRenderingParams1_VTable,
+}
+IRenderingParams1_VTable :: struct {
+    using idwriterenderingparams_vtable: IRenderingParams_VTable,
+    GetGrayscaleEnhancedContrast: proc "system" (this: ^IRenderingParams1) -> f32,
 }
 
 ILocalizedStrings_UUID_STRING :: "08256209-099A-4B34-B86D-C22B110E7771"

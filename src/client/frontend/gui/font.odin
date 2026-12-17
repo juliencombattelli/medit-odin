@@ -41,11 +41,7 @@ frontend_ttf_setup :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     sdl_ensure(sdl_ttf.Init(), "TTF_Init") or_return
 
-    frontend.text_engine = sdl_ttf.CreateRendererTextEngine(frontend.renderer)
-    sdl_ensure(
-        frontend.text_engine != nil,
-        "TTF_CreateRendererTextEngine",
-    ) or_return
+    frontend.text_engine = text_engine_create(frontend.renderer)
 
     for font_id, index in FontId {
         frontend_load_font(frontend, font_id)
@@ -58,7 +54,7 @@ frontend_ttf_teardown :: proc(frontend: ^Frontend) {
         frontend_unload_font(frontend, font_id)
     }
 
-    sdl_ttf.DestroyRendererTextEngine(frontend.text_engine)
+    text_engine_destroy(frontend.text_engine)
     frontend.text_engine = nil
 
     sdl_ttf.Quit()
@@ -153,7 +149,7 @@ load_font :: proc(
     font.default_cursor_width = int(w)
 
     frontend.text_cache[font_id] = sdl_ttf.CreateText(
-        frontend.text_engine,
+        &frontend.text_engine.interface,
         font.main,
         nil,
         0,
@@ -241,6 +237,9 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
     sdl_ttf.ClearFallbackFonts(font.main)
     sdl_ttf.CloseFont(font.main)
     sdl_ttf.CloseFont(font.emoji)
+
+    // Glyphs are keyed by font address, which a font loaded next can reuse
+    if frontend.text_engine != nil do text_engine_clear(frontend.text_engine)
 
     font.main = nil
     font.emoji = nil

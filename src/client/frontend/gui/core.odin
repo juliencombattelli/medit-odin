@@ -22,7 +22,7 @@ Frontend :: struct {
     renderer:           ^sdl.Renderer,
     perf_counter:       perf.Counter,
     perf_counter_timer: sdl.TimerID,
-    text_engine:        ^sdl_ttf.TextEngine,
+    text_engine:        ^TextEngine,
     text_cache:         [FontId]^sdl_ttf.Text,
     fonts:              [FontId]Font,
     display_scale:      f32,
@@ -228,7 +228,8 @@ _frontend_draw_text :: proc(
     sdl_ttf.SetTextFont(text_cache, font.main)
     sdl_ttf.SetTextString(text_cache, raw_data(text), len(text))
     sdl_ttf.SetTextColor(text_cache, color.r, color.g, color.b, color.a)
-    sdl_ttf.DrawRendererText(
+    text_engine_draw(
+        frontend.text_engine,
         text_cache,
         f32(position.x),
         f32(position.y + font.line_centering_offset),

@@ -5,6 +5,11 @@ import "core:strings"
 
 import fc "ext:fontconfig"
 
+// No system setting: callers use DirectWrite's defaults
+_system_text_contrast :: proc() -> (params: TextContrastParams, ok: bool) {
+    return
+}
+
 _system_font_path :: proc(
     name: string,
     allocator := context.allocator,

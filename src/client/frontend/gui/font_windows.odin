@@ -6,6 +6,30 @@ import win32 "core:sys/windows"
 
 import dw "ext:dwrite"
 
+// Gamma and grayscale contrast enhancement DirectWrite uses to blend text, set
+// by the user with the ClearType Text Tuner
+_system_text_contrast :: proc() -> (params: TextContrastParams, ok: bool) {
+    factory: ^dw.IFactory
+    if win32.FAILED(dw.CreateFactory(.SHARED, dw.IFactory_UUID, (^rawptr)(&factory))) do return
+    defer factory->Release()
+
+    defaults: ^dw.IRenderingParams
+    if win32.FAILED(factory->CreateRenderingParams(&defaults)) do return
+    defer defaults->Release()
+
+    params.gamma = defaults->GetGamma()
+
+    // Grayscale contrast exists since Windows 8, before ClearType contrast was used for both
+    defaults1: ^dw.IRenderingParams1
+    if win32.SUCCEEDED(defaults->QueryInterface(dw.IRenderingParams1_UUID, (^rawptr)(&defaults1))) {
+        params.enhanced_contrast = defaults1->GetGrayscaleEnhancedContrast()
+        defaults1->Release()
+    } else {
+        params.enhanced_contrast = defaults->GetEnhancedContrast()
+    }
+    return params, true
+}
+
 _system_font_path :: proc(
     name: string,
     allocator := context.allocator,
