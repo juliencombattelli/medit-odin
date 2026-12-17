@@ -61,8 +61,12 @@ frontend_clay_render_commands :: proc(frontend: ^Frontend) {
 
             font_id := FontId(config.fontId)
             font := frontend.fonts[font_id].main
-            if sdl_ttf.GetFontSize(font) != f32(config.fontSize) {
-                sdl_ttf.SetFontSize(font, f32(config.fontSize))
+            if config.fontSize != 0 {
+                fmt.eprintfln(
+                    "Warning: text element '%s' specifies a fontSize = %d. Declare a new FontId instead.",
+                    string(config.stringContents.chars[:config.stringContents.length]),
+                    config.fontSize,
+                )
             }
             text := frontend.text_cache[font_id]
             sdl_ttf.SetTextString(text, config.stringContents.chars, c.size_t(config.stringContents.length))
@@ -200,8 +204,6 @@ measure_text :: proc "c" (
 ) -> clay.Dimensions {
     fonts := cast(^[FontId]Font)userdata;
     font := &fonts[FontId(config.fontId)];
-
-    sdl_ttf.SetFontSize(font.main, c.float(config.fontSize));
 
     width: c.int;
     if text.length > 0 && !sdl_ttf.GetStringSize(font.main, text.chars, c.size_t(text.length), &width, nil) {
