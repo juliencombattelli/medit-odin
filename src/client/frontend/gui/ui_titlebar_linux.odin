@@ -102,12 +102,13 @@ titlebar_on_mouse_button_down :: proc(frontend: ^Frontend, event: ^sdl.MouseButt
     t := &frontend.titlebar
     switch event.button {
     case sdl.BUTTON_LEFT:
-        if window_hit_test(frontend, pos, native_side_borders = false) != .Caption do return
+        pixel_pos := frontend_window_to_pixels(frontend, pos)
+        if window_hit_test(frontend, pixel_pos, native_side_borders = false) != .Caption do return
         if titlebar_is_double_click(t, event.timestamp, pos) {
             titlebar_toggle_maximize(frontend)
         }
     case sdl.BUTTON_RIGHT:
-        if pos.y >= lm.titlebar_height do return
+        if frontend_window_to_pixels(frontend, pos).y >= lm.titlebar_height do return
         sdl.ShowWindowSystemMenu(frontend.window, c.int(pos.x), c.int(pos.y))
     case:
         return
@@ -119,10 +120,12 @@ titlebar_on_mouse_button_down :: proc(frontend: ^Frontend, event: ^sdl.MouseButt
 @(private="file")
 titlebar_on_pointer_leave :: proc(frontend: ^Frontend, timestamp_ns: u64) {
     t := &frontend.titlebar
-    size := frontend.window_dimensions.size
+    // In window coordinates, like last_hit_pos
+    w, h: c.int
+    sdl.GetWindowSize(frontend.window, &w, &h)
     p := t.last_hit_pos
     m := POINTER_LEAVE_EDGE_MARGIN
-    if p.x > m && p.y > m && p.x < size.x - m && p.y < size.y - m {
+    if p.x > m && p.y > m && p.x < int(w) - m && p.y < int(h) - m {
         titlebar_on_hit_test_event(frontend, timestamp_ns) // already checks for DRAGGABLE
     }
 }
@@ -152,8 +155,8 @@ handle_sdl_window_hit_test :: proc "c" (
 ) -> sdl.HitTestResult {
     frontend := cast(^Frontend)_data
     area := ui.Point{int(_area.x), int(_area.y)}
-
-    hit_test := HIT_TEST_RESULTS[window_hit_test(frontend, area, native_side_borders = false)]
+    pixel_area := frontend_window_to_pixels(frontend, area)
+    hit_test := HIT_TEST_RESULTS[window_hit_test(frontend, pixel_area, native_side_borders = false)]
 
     // Report NORMAL while a double-click is possible, so the second click doesn't start a move:
     // - X11: a WM move started by it keeps the pointer grabbed once maximized.

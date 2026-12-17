@@ -102,7 +102,7 @@ window_hit_test :: proc "contextless" (frontend: ^Frontend, p: ui.Point, native_
     // Resize borders take priority over the titlebar. A maximized window has none.
     if .MAXIMIZED not_in window_flags {
         w, h: c.int
-        sdl.GetWindowSize(frontend.window, &w, &h)
+        sdl.GetWindowSizeInPixels(frontend.window, &w, &h)
         border := lm.window_resize_border
         at_left   := p.x < border
         at_right  := p.x > int(w) - border

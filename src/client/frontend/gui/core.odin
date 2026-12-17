@@ -25,8 +25,8 @@ Frontend :: struct {
     text_engine:        ^sdl_ttf.TextEngine,
     text_cache:         [FontId]^sdl_ttf.Text,
     fonts:              [FontId]Font,
-    window_dimensions:  ui.Rect,
     display_scale:      f32,
+    pixel_density:      f32,
     client_area:        ui.ClientAreaState,
     titlebar:           TitlebarState,
     render_commands:    clay.ClayArray(clay.RenderCommand),
@@ -38,7 +38,9 @@ frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
 
     sdl_ensure(sdl.Init({.VIDEO}), "SDL_Init") or_return
 
-    window_flags := sdl.WindowFlags{.HIDDEN, .RESIZABLE, .BORDERLESS, .TRANSPARENT}
+    window_flags := sdl.WindowFlags{
+        .HIDDEN, .RESIZABLE, .BORDERLESS, .TRANSPARENT, .HIGH_PIXEL_DENSITY,
+    }
 
     disable_borderless_window_on_wsl_with_x11(&window_flags)
 
@@ -93,8 +95,20 @@ frontend_update_scale :: proc(frontend: ^Frontend) -> (changed: bool) {
     if scale <= 0 do scale = 1
     changed = scale != frontend.display_scale
     frontend.display_scale = scale
+
+    density := sdl.GetWindowPixelDensity(frontend.window)
+    frontend.pixel_density = density > 0 ? density : 1
+
     frontend.layout_metrics = scale_layout_metrics(frontend.medit.config.theme.layout_metrics, scale)
+
     return
+}
+
+frontend_window_to_pixels :: proc "contextless" (frontend: ^Frontend, p: ui.Point) -> ui.Point {
+    return {
+        int(f32(p.x) * frontend.pixel_density),
+        int(f32(p.y) * frontend.pixel_density),
+    }
 }
 
 EventReaction :: enum {
@@ -138,7 +152,7 @@ frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
 }
 
 frontend_update :: proc(frontend: ^Frontend) {
-    frontend_update_window_dimensions(frontend)
+    frontend_update_layout_size(frontend)
 
     frontend_update_mouse_state(frontend)
 
@@ -188,45 +202,41 @@ _frontend_draw_text :: proc(
     )
 }
 
+// Gets the cursor position in pixels, relative to the window, and whether the pointer is over the window,
+// titlebar included
 frontend_get_mouse_state :: proc(frontend: ^Frontend) -> ui.MouseButtons {
     mouse_state := &frontend.client_area.mouse
-    w := frontend.window_dimensions
-    // Use SDL_GetGlobalMouseState as SDL_GetMouseState may not get an up-to-date state when mouse is over custom window
-    // decorations on Windows
-    gx, gy: c.float
-    mouse_buttons := sdl.GetGlobalMouseState(&gx, &gy)
+    mouse_buttons: sdl.MouseButtonFlags
 
-    mouse_state.cursor_pos.x = int(gx - c.float(w.pos.x))
-    mouse_state.cursor_pos.y = int(gy - c.float(w.pos.y))
-
-    // Whether the pointer is over the window, titlebar included:
-    // - Windows: SDL loses mouse focus over the titlebar, since the hit test makes it a non-client area,
-    //   so compare the global position against the window rect instead.
-    // - Linux: the hit test leaves the titlebar in the client area, so SDL's mouse focus follows the
-    //   enter/leave events. The global position can't be used: on X11 SDL caches it and it can still be
-    //   inside the window when the leave event arrives, and on Wayland there is no global position.
     when ODIN_OS == .Windows {
-        mouse_state.is_inside_window = ui.contains(
-            ui.rectf(f32(w.pos.x), f32(w.pos.y), f32(w.size.x), f32(w.size.y)),
-            ui.pointf(gx, gy),
-        )
+        // The hit test makes the titlebar a non-client area: SDL's mouse state and focus aren't updated
+        // over it, so the global state is used and compared against the window rect.
+        // Window and screen coordinates are pixels on Windows.
+        gx, gy: c.float
+        mouse_buttons = sdl.GetGlobalMouseState(&gx, &gy)
+        wx, wy, ww, wh: c.int
+        sdl.GetWindowPosition(frontend.window, &wx, &wy)
+        sdl.GetWindowSize(frontend.window, &ww, &wh)
+        global_pos := ui.Point{int(gx), int(gy)}
+        mouse_state.cursor_pos = global_pos - ui.Point{int(wx), int(wy)}
+        mouse_state.is_inside_window = ui.contains(ui.rect(int(wx), int(wy), int(ww), int(wh)), global_pos)
     } else {
+        // The hit test leaves the titlebar in the client area: SDL's mouse state and focus are up to date.
+        // The global state isn't used: on X11 SDL caches it and it can still be inside the window when the
+        // leave event arrives, and on Wayland there is no global position.
+        x, y: c.float
+        mouse_buttons = sdl.GetMouseState(&x, &y)
+        mouse_state.cursor_pos = {int(x * frontend.pixel_density), int(y * frontend.pixel_density)}
         mouse_state.is_inside_window = sdl.GetMouseFocus() == frontend.window
     }
 
     return sdl_to_ui_mouse_buttons(mouse_buttons)
 }
 
-frontend_update_window_dimensions :: proc(frontend: ^Frontend) {
-    wx, wy: c.int
-    sdl.GetWindowPosition(frontend.window, &wx, &wy)
-    ww, wh: c.int
-    sdl.GetWindowSize(frontend.window, &ww, &wh)
-    frontend.window_dimensions = {
-        pos = {int(wx), int(wy)},
-        size = {int(ww), int(wh)},
-    }
-    clay.SetLayoutDimensions(ui.to_clay_dimensions(frontend.window_dimensions.size))
+frontend_update_layout_size :: proc(frontend: ^Frontend) {
+    w, h: c.int
+    sdl.GetWindowSizeInPixels(frontend.window, &w, &h)
+    clay.SetLayoutDimensions({c.float(w), c.float(h)})
 }
 
 frontend_update_mouse_state :: proc(frontend: ^Frontend) {

@@ -16,7 +16,7 @@ import "medit:client/ui"
 
 frontend_clay_init :: proc(frontend: ^Frontend) {
     width, height: c.int
-    sdl.GetWindowSize(frontend.window, &width, &height)
+    sdl.GetWindowSizeInPixels(frontend.window, &width, &height)
     mem_size := c.size_t(clay.MinMemorySize())
     clay_context := clay.Initialize(
         clay.CreateArenaWithCapacityAndMemory(mem_size, make([^]u8, mem_size)),

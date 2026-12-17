@@ -241,6 +241,9 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
     sdl_ttf.ClearFallbackFonts(font.main)
     sdl_ttf.CloseFont(font.main)
     sdl_ttf.CloseFont(font.emoji)
+
+    font.main = nil
+    font.emoji = nil
 }
 
 frontend_reload_fonts :: proc(frontend: ^Frontend) {
