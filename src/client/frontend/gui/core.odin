@@ -26,7 +26,6 @@ Frontend :: struct {
     text_cache:         [FontId]^sdl_ttf.Text,
     fonts:              [FontId]Font,
     display_scale:      f32,
-    pixel_density:      f32,
     client_area:        ui.ClientAreaState,
     titlebar:           TitlebarState,
     render_commands:    clay.ClayArray(clay.RenderCommand),
@@ -95,20 +94,31 @@ frontend_update_scale :: proc(frontend: ^Frontend) -> (changed: bool) {
     if scale <= 0 do scale = 1
     changed = scale != frontend.display_scale
     frontend.display_scale = scale
-
-    density := sdl.GetWindowPixelDensity(frontend.window)
-    frontend.pixel_density = density > 0 ? density : 1
-
     frontend.layout_metrics = scale_layout_metrics(frontend.medit.config.theme.layout_metrics, scale)
-
     return
 }
 
-frontend_window_to_pixels :: proc "contextless" (frontend: ^Frontend, p: ui.Point) -> ui.Point {
-    return {
-        int(f32(p.x) * frontend.pixel_density),
-        int(f32(p.y) * frontend.pixel_density),
-    }
+// Scales a length given in pixels at 100% scale, like the layout metrics
+frontend_scale_length :: proc "contextless" (frontend: ^Frontend, length: int) -> int {
+    return int(math.round(f32(length) * frontend.display_scale))
+}
+
+// Everything in the frontend is in pixels (ui.Point), like the layout and rendering. The OS reports positions in
+// window coordinates, which differ from pixels when the pixel density isn't 1 (HiDPI on Wayland and macOS).
+// Positions coming from the OS are wrapped in WindowPoint and converted right away: being a distinct type, a
+// WindowPoint can't be compared with the layout by mistake. Mouse events are converted by frontend_dispatch_event.
+WindowPoint :: distinct [2]f32
+
+frontend_to_pixels :: proc "contextless" (frontend: ^Frontend, p: WindowPoint) -> ui.Point {
+    x, y: f32
+    sdl.RenderCoordinatesFromWindow(frontend.renderer, p.x, p.y, &x, &y)
+    return {int(x), int(y)}
+}
+
+frontend_to_window :: proc "contextless" (frontend: ^Frontend, p: ui.Point) -> WindowPoint {
+    w: WindowPoint
+    sdl.RenderCoordinatesToWindow(frontend.renderer, f32(p.x), f32(p.y), &w.x, &w.y)
+    return w
 }
 
 EventReaction :: enum {
@@ -131,6 +141,8 @@ frontend_handle_event :: proc(frontend: ^Frontend) -> EventReactionSet {
 }
 
 frontend_dispatch_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
+    sdl.ConvertEventToRenderCoordinates(frontend.renderer, event)
+
     #partial switch event.type {
     case .QUIT: frontend.medit.running = false
     case .WINDOW_RESIZED:
@@ -226,7 +238,7 @@ frontend_get_mouse_state :: proc(frontend: ^Frontend) -> ui.MouseButtons {
         // leave event arrives, and on Wayland there is no global position.
         x, y: c.float
         mouse_buttons = sdl.GetMouseState(&x, &y)
-        mouse_state.cursor_pos = {int(x * frontend.pixel_density), int(y * frontend.pixel_density)}
+        mouse_state.cursor_pos = frontend_to_pixels(frontend, WindowPoint{x, y})
         mouse_state.is_inside_window = sdl.GetMouseFocus() == frontend.window
     }
 

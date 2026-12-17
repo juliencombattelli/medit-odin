@@ -71,6 +71,7 @@ titlebar_platform_handle_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
 PROP_MEDIT_WIN32_SDL_WNDPROC :: "medit.win32.sdl_wndproc"
 PROP_MEDIT_WIN32_FRONTEND :: "medit.win32.frontend"
 
+// Client area coordinates are physical pixels, the process being DPI aware: no conversion is needed
 @(private="file")
 win32_screen_to_client :: proc "contextless" (
     hwnd: windows.HWND,
@@ -171,7 +172,8 @@ custom_wndproc :: proc "system" (
     case windows.WM_NCRBUTTONUP:
         if wparam == windows.HTCAPTION {
             point := win32_screen_to_client(hwnd, windows.GET_X_LPARAM(lparam), windows.GET_Y_LPARAM(lparam))
-            sdl.ShowWindowSystemMenu(frontend.window, c.int(point.x), c.int(point.y))
+            menu_pos := frontend_to_window(frontend, point)
+            sdl.ShowWindowSystemMenu(frontend.window, c.int(menu_pos.x), c.int(menu_pos.y))
             return 0
         }
     case windows.WM_NCLBUTTONDOWN, windows.WM_NCLBUTTONDBLCLK, windows.WM_NCLBUTTONUP:
