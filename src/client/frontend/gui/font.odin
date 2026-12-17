@@ -131,6 +131,7 @@ load_font :: proc(
         return false
     }
     sdl_ttf.SetFontHinting(font.main, hinting)
+    text_engine_register_font(frontend.text_engine, font.main, font_path, font_face, font_size)
 
     if font_id == .Editor && !sdl_ttf.FontIsFixedWidth(font.main) {
         fmt.eprintfln("Warning: %s font '%s' is not fixed-width",
@@ -238,9 +239,6 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
     sdl_ttf.CloseFont(font.main)
     sdl_ttf.CloseFont(font.emoji)
 
-    // Glyphs are keyed by font address, which a font loaded next can reuse
-    if frontend.text_engine != nil do text_engine_clear(frontend.text_engine)
-
     font.main = nil
     font.emoji = nil
 }
@@ -248,6 +246,10 @@ frontend_unload_font :: proc(frontend: ^Frontend, font_id: FontId) {
 frontend_reload_fonts :: proc(frontend: ^Frontend) {
     for font_id in FontId {
         frontend_unload_font(frontend, font_id)
+    }
+    // Glyphs are keyed by font address, which a font loaded next can reuse
+    text_engine_clear(frontend.text_engine)
+    for font_id in FontId {
         frontend_load_font(frontend, font_id)
     }
     clay.ResetMeasureTextCache()

@@ -1,4 +1,5 @@
-// Odin bindings for the DirectWrite (dwrite.h) subset used to locate fonts.
+// Odin bindings for the DirectWrite (dwrite.h) subset used to locate fonts and
+// rasterize glyphs.
 // Names drop the C prefix, following vendor:directx conventions:
 // IDWriteFactory -> dwrite.IFactory, DWRITE_FONT_WEIGHT -> dwrite.FONT_WEIGHT,
 // DWriteCreateFactory -> dwrite.CreateFactory.
@@ -82,6 +83,17 @@ FONT_FACE_TYPE :: enum u32 {
     RAW_CFF             = 7,
 }
 
+FONT_FILE_TYPE :: enum u32 {
+    UNKNOWN             = 0,
+    CFF                 = 1,
+    TRUETYPE            = 2,
+    OPENTYPE_COLLECTION = 3,
+    TYPE1_PFM           = 4,
+    TYPE1_PFB           = 5,
+    VECTOR              = 6,
+    BITMAP              = 7,
+}
+
 PIXEL_GEOMETRY :: enum u32 {
     FLAT = 0,
     RGB  = 1,
@@ -98,15 +110,37 @@ RENDERING_MODE :: enum u32 {
     OUTLINE           = 6,
 }
 
-FONT_FILE_TYPE :: enum u32 {
-    UNKNOWN             = 0,
-    CFF                 = 1,
-    TRUETYPE            = 2,
-    OPENTYPE_COLLECTION = 3,
-    TYPE1_PFM           = 4,
-    TYPE1_PFB           = 5,
-    VECTOR              = 6,
-    BITMAP              = 7,
+MEASURING_MODE :: enum u32 {
+    NATURAL     = 0,
+    GDI_CLASSIC = 1,
+    GDI_NATURAL = 2,
+}
+
+TEXTURE_TYPE :: enum u32 {
+    ALIASED_1x1   = 0, // 1 byte per pixel, for the ALIASED rendering mode
+    CLEARTYPE_3x1 = 1, // 3 bytes (R, G, B coverage) per pixel, for other rendering modes
+}
+
+// ---- Structures -----------------------------------------------------------
+
+GLYPH_OFFSET :: struct {
+    advanceOffset:  f32,
+    ascenderOffset: f32,
+}
+
+GLYPH_RUN :: struct {
+    fontFace:      ^IFontFace,
+    fontEmSize:    f32,
+    glyphCount:    u32,
+    glyphIndices:  [^]u16,
+    glyphAdvances: [^]f32,          // Optional
+    glyphOffsets:  [^]GLYPH_OFFSET, // Optional
+    isSideways:    BOOL,
+    bidiLevel:     u32,
+}
+
+MATRIX :: struct {
+    m11, m12, m21, m22, dx, dy: f32,
 }
 
 // ---- Functions ------------------------------------------------------------
@@ -131,9 +165,9 @@ IFactory_VTable :: struct {
     CreateCustomFontCollection:     rawptr,
     RegisterFontCollectionLoader:   rawptr,
     UnregisterFontCollectionLoader: rawptr,
-    CreateFontFileReference:        rawptr,
+    CreateFontFileReference:        proc "system" (this: ^IFactory, filePath: win32.wstring, lastWriteTime: ^FILETIME, fontFile: ^^IFontFile) -> HRESULT,
     CreateCustomFontFileReference:  rawptr,
-    CreateFontFace:                 rawptr,
+    CreateFontFace:                 proc "system" (this: ^IFactory, fontFaceType: FONT_FACE_TYPE, numberOfFiles: u32, fontFiles: [^]^IFontFile, faceIndex: u32, fontFaceSimulationFlags: FONT_SIMULATIONS, fontFace: ^^IFontFace) -> HRESULT,
     // Default parameters for the primary monitor, from the user's ClearType settings
     CreateRenderingParams:          proc "system" (this: ^IFactory, renderingParams: ^^IRenderingParams) -> HRESULT,
     CreateMonitorRenderingParams:   rawptr,
@@ -148,7 +182,8 @@ IFactory_VTable :: struct {
     CreateEllipsisTrimmingSign:     rawptr,
     CreateTextAnalyzer:             rawptr,
     CreateNumberSubstitution:       rawptr,
-    CreateGlyphRunAnalysis:         rawptr,
+    // `transform` is optional
+    CreateGlyphRunAnalysis:         proc "system" (this: ^IFactory, glyphRun: ^GLYPH_RUN, pixelsPerDip: f32, transform: ^MATRIX, renderingMode: RENDERING_MODE, measuringMode: MEASURING_MODE, baselineOriginX: f32, baselineOriginY: f32, glyphRunAnalysis: ^^IGlyphRunAnalysis) -> HRESULT,
 }
 
 IFontCollection_UUID_STRING :: "A84CEE02-3EEA-4EEE-A827-87C1A02A0FCC"
@@ -231,11 +266,12 @@ IFontFace_VTable :: struct {
     GetMetrics:                   rawptr,
     GetGlyphCount:                proc "system" (this: ^IFontFace) -> u16,
     GetDesignGlyphMetrics:        rawptr,
-    GetGlyphIndices:              rawptr,
+    // Maps code points with the font's cmap, giving 0 for missing ones
+    GetGlyphIndices:              proc "system" (this: ^IFontFace, codePoints: [^]u32, codePointCount: u32, glyphIndices: [^]u16) -> HRESULT,
     TryGetFontTable:              rawptr,
     ReleaseFontTable:             rawptr,
     GetGlyphRunOutline:           rawptr,
-    GetRecommendedRenderingMode:  rawptr,
+    GetRecommendedRenderingMode:  proc "system" (this: ^IFontFace, emSize: f32, pixelsPerDip: f32, measuringMode: MEASURING_MODE, renderingParams: ^IRenderingParams, renderingMode: ^RENDERING_MODE) -> HRESULT,
     GetGdiCompatibleMetrics:      rawptr,
     GetGdiCompatibleGlyphMetrics: rawptr,
 }
@@ -278,6 +314,21 @@ ILocalFontFileLoader_VTable :: struct {
     // `filePathSize` includes the null terminator
     GetFilePathFromKey:       proc "system" (this: ^ILocalFontFileLoader, fontFileReferenceKey: rawptr, fontFileReferenceKeySize: u32, filePath: [^]WCHAR, filePathSize: u32) -> HRESULT,
     GetLastWriteTimeFromKey:  proc "system" (this: ^ILocalFontFileLoader, fontFileReferenceKey: rawptr, fontFileReferenceKeySize: u32, lastWriteTime: ^FILETIME) -> HRESULT,
+}
+
+IGlyphRunAnalysis_UUID_STRING :: "7D97DBF7-E085-42D4-81E3-6A883BDED118"
+IGlyphRunAnalysis_UUID := &IID{0x7D97DBF7, 0xE085, 0x42D4, {0x81, 0xE3, 0x6A, 0x88, 0x3B, 0xDE, 0xD1, 0x18}}
+IGlyphRunAnalysis :: struct #raw_union {
+    #subtype iunknown: IUnknown,
+    using idwriteglyphrunanalysis_vtable: ^IGlyphRunAnalysis_VTable,
+}
+IGlyphRunAnalysis_VTable :: struct {
+    using iunknown_vtable: IUnknown_VTable,
+    // Bounds in pixels, relative to the baseline origin given to CreateGlyphRunAnalysis. Empty
+    // when the texture type doesn't match the rendering mode.
+    GetAlphaTextureBounds: proc "system" (this: ^IGlyphRunAnalysis, textureType: TEXTURE_TYPE, textureBounds: ^win32.RECT) -> HRESULT,
+    CreateAlphaTexture:    proc "system" (this: ^IGlyphRunAnalysis, textureType: TEXTURE_TYPE, textureBounds: ^win32.RECT, alphaValues: [^]u8, bufferSize: u32) -> HRESULT,
+    GetAlphaBlendParams:   proc "system" (this: ^IGlyphRunAnalysis, renderingParams: ^IRenderingParams, blendGamma: ^f32, blendEnhancedContrast: ^f32, blendClearTypeLevel: ^f32) -> HRESULT,
 }
 
 IRenderingParams_UUID_STRING :: "2F0DA53A-2ADD-47CD-82EE-D9EC34688E75"
