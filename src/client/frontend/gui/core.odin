@@ -277,9 +277,13 @@ frontend_update_layout_size :: proc(frontend: ^Frontend) {
 frontend_update_mouse_state :: proc(frontend: ^Frontend) {
     buttons := frontend_get_mouse_state(frontend)
     ui.mouse_state_update(&frontend.client_area.mouse, buttons)
+    // Use the pixel center instead of the corner to avoid having the cursor hovering multiple pixels
+    pointer_pos := ui.to_clay_vector2(frontend.client_area.mouse.cursor_pos) + {0.5, 0.5}
+    // Once the pointer left the window, SDL keeps reporting its last position inside it: move Clay's pointer
+    // away so that nothing stays hovered
+    if !frontend.client_area.mouse.is_inside_window do pointer_pos = {-1, -1}
     clay.SetPointerState(
-        // Use the pixel center instead of the corner to avoid having the cursor hovering multiple pixels
-        position = ui.to_clay_vector2(frontend.client_area.mouse.cursor_pos) + {0.5, 0.5},
+        position = pointer_pos,
         pointerDown = frontend.client_area.mouse.buttons[.Left].state >= .Pressed
     )
 }

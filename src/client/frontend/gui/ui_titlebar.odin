@@ -148,7 +148,8 @@ titlebar_handle_event :: proc(frontend: ^Frontend, event: ^sdl.Event) {
 titlebar_update :: proc(frontend: ^Frontend) {
     mouse_position := frontend.client_area.mouse.cursor_pos
     frontend.titlebar.hovered_region = nil
-    if region, is_region := titlebar_region_at(&frontend.titlebar, mouse_position); is_region {
+    is_inside_window := frontend.client_area.mouse.is_inside_window
+    if region, is_region := titlebar_region_at(&frontend.titlebar, mouse_position); is_region && is_inside_window {
         frontend.titlebar.hovered_region = region
     }
 
@@ -226,7 +227,7 @@ layout_menu_item :: proc(frontend: ^Frontend, $label: string) {
     lm := &frontend.layout_metrics
     cs := &frontend.medit.config.theme.color_scheme
     id := clay.ID(label)
-    hovered := frontend.client_area.mouse.is_inside_window && clay.PointerOver(id)
+    hovered := clay.PointerOver(id)
     padding_h := u16(lm.titlebar_menu_item_horiz_padding)
     padding_v := u16(lm.titlebar_menu_item_vert_padding)
     if clay.UI()({id = id,
