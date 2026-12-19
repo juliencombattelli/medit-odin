@@ -35,6 +35,8 @@ Frontend :: struct {
 frontend_create :: proc(frontend: ^Frontend) -> (ok: bool) {
     defer if !ok do frontend_destroy(frontend)
 
+    sdl.SetHint(sdl.HINT_MOUSE_FOCUS_CLICKTHROUGH, "1")
+
     sdl_ensure(sdl.Init({.VIDEO}), "SDL_Init") or_return
 
     window_flags := sdl.WindowFlags{
